@@ -1,0 +1,6 @@
+{
+  "name": "رابطي",
+  "description": "اربط كل منصات السوشيال ميديا (يوتيوب، فيسبوك، ثريدس، إكس، إنستغرام، تيك توك وأي منصة أخرى) في رابط واحد مربوط بحساب Gmail مع لوحة تحكم وإحصائيات للزيارات وتحكم كامل ومزامنة مستمرة.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

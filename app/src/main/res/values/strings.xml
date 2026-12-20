@@ -1,0 +1,55 @@
+<resources>
+    <string name="app_name">رابطي</string>
+    <string name="app_tagline">كل منصاتك في رابط واحد ذكي</string>
+    <string name="auth_title">رابطي · مركز روابطك</string>
+    <string name="auth_subtitle">اجمع يوتيوب وفيسبوك وثريدس وإكس وإنستغرام وتيك توك وأي منصة أخرى في رابط واحد مربوط بحساب Gmail مع إحصائيات فورية ومزامنة مستمرة.</string>
+    <string name="auth_feature_platforms">جميع منصات السوشيال ميديا + منصات مخصصة</string>
+    <string name="auth_feature_analytics">لوحة تحكم وإحصائيات دقيقة للزيارات</string>
+    <string name="auth_feature_sync">تحديث فوري ومزامنة كاملة بحساب Gmail</string>
+    <string name="auth_google_button">المتابعة باستخدام حساب Google</string>
+    <string name="auth_privacy_note">بياناتك وروابطك محفوظة بشكل خاص ومؤمن بحسابك فقط.</string>
+
+    <string name="nav_hub">الرابط الموحد</string>
+    <string name="nav_platforms">المنصات</string>
+    <string name="nav_analytics">الإحصائيات</string>
+    <string name="nav_account">الحساب</string>
+
+    <string name="sync_live">متزامن فورياً</string>
+    <string name="sync_loading">جاري التحديث...</string>
+    <string name="copy_unified_link">نسخ الرابط الموحد</string>
+    <string name="share_unified_link">مشاركة الكل</string>
+    <string name="add_platform">إضافة منصة</string>
+    <string name="edit_platform">تعديل المنصة</string>
+    <string name="save">حفظ</string>
+    <string name="cancel">إلغاء</string>
+    <string name="delete">حذف</string>
+    <string name="confirm">تأكيد</string>
+    <string name="retry">إعادة المحاولة</string>
+
+    <string name="stat_total_visits">إجمالي الزيارات</string>
+    <string name="stat_active_links">المنصات النشطة</string>
+    <string name="stat_top_platform">الأكثر زيارة</string>
+    <string name="stat_last_7_days">زيارات آخر 7 أيام</string>
+
+    <string name="filter_all">الكل</string>
+    <string name="filter_active">النشطة</string>
+    <string name="filter_hidden">المخفية</string>
+    <string name="filter_core">الأساسية</string>
+    <string name="filter_custom">مخصصة</string>
+
+    <string name="theme_system">تلقائي</string>
+    <string name="theme_light">فاتح</string>
+    <string name="theme_dark">داكن</string>
+    <string name="sign_out">تسجيل الخروج</string>
+
+    <string name="cd_app_logo">شعار تطبيق رابطي</string>
+    <string name="cd_profile_banner">خلفية مركز الروابط</string>
+    <string name="cd_profile_avatar">صورة الحساب</string>
+    <string name="cd_open_link">فتح الرابط وتسجيل زيارة</string>
+    <string name="cd_copy_link">نسخ الرابط</string>
+    <string name="cd_move_up">تحريك للأعلى</string>
+    <string name="cd_move_down">تحريك للأسفل</string>
+    <string name="cd_edit_link">تعديل المنصة</string>
+    <string name="cd_delete_link">حذف المنصة</string>
+    <string name="cd_pin_link">تثبيت في الأعلى</string>
+</resources>

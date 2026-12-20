@@ -1,0 +1,60 @@
+package com.example.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+// Brand & Accent Tokens
+val ElectricIndigo = Color(0xFF5B5CE6)
+val LuminousIndigo = Color(0xFF818CF8)
+val DeepIndigoContainer = Color(0xFF23255C)
+val SoftIndigoContainer = Color(0xFFE7E8FF)
+
+val RadiantCyan = Color(0xFF0EA5E9)
+val SkyGlow = Color(0xFF38BDF8)
+val DeepCyanContainer = Color(0xFF0C3550)
+val SoftCyanContainer = Color(0xFFDDF3FF)
+
+val MintEmerald = Color(0xFF10B981)
+val SoftMint = Color(0xFF34D399)
+val DeepEmeraldContainer = Color(0xFF0A3A2B)
+val SoftEmeraldContainer = Color(0xFFD8F7EB)
+
+val WarmAmber = Color(0xFFF59E0B)
+val CoralRose = Color(0xFFEF4444)
+
+// Dark Surfaces (Luxury Midnight Navy)
+val MidnightBg = Color(0xFF0B0E1D)
+val MidnightSurface = Color(0xFF12162A)
+val MidnightSurfaceHigh = Color(0xFF1A1F38)
+val MidnightSurfaceHighest = Color(0xFF232948)
+val MidnightOutline = Color(0xFF2B3258)
+val MidnightOutlineVariant = Color(0xFF1E2442)
+val MidnightOnSurface = Color(0xFFF1F5FF)
+val MidnightOnSurfaceVariant = Color(0xFF9EA8CA)
+
+// Light Surfaces (Crisp Pearl Studio)
+val PearlBg = Color(0xFFF5F7FC)
+val PearlSurface = Color(0xFFFFFFFF)
+val PearlSurfaceHigh = Color(0xFFEEF1F9)
+val PearlSurfaceHighest = Color(0xFFE4E9F5)
+val PearlOutline = Color(0xFFD2D9EA)
+val PearlOutlineVariant = Color(0xFFE6EAF4)
+val PearlOnSurface = Color(0xFF12162A)
+val PearlOnSurfaceVariant = Color(0xFF545E7B)
+
+// Platform Brand Colors (used in badges & charts)
+val BrandYouTube = Color(0xFFFF0033)
+val BrandFacebook = Color(0xFF1877F2)
+val BrandThreads = Color(0xFF18181B)
+val BrandX = Color(0xFF0F172A)
+val BrandInstagram = Color(0xFFE1306C)
+val BrandTikTok = Color(0xFF00C2CB)
+val BrandSnapchat = Color(0xFFFACC15)
+val BrandLinkedIn = Color(0xFF0A66C2)
+val BrandTelegram = Color(0xFF229ED9)
+val BrandWhatsApp = Color(0xFF25D366)
+val BrandTwitch = Color(0xFF9146FF)
+val BrandKick = Color(0xFF53FC18)
+val BrandSpotify = Color(0xFF1DB954)
+val BrandGitHub = Color(0xFF334155)
+val BrandBehance = Color(0xFF1769FF)
+val BrandWebsite = Color(0xFF6366F1)

@@ -1,0 +1,178 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Authenticated user's unified social link hub profile linked to their Gmail account.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the profile owner."
+        },
+        "email": {
+          "type": "string",
+          "description": "Linked Gmail account email address."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Public display name shown at the top of the unified link hub."
+        },
+        "hubHandle": {
+          "type": "string",
+          "description": "Unique lowercase slug used for the unified hub link."
+        },
+        "bio": {
+          "type": "string",
+          "description": "Short creator or brand bio displayed under the name."
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional Google profile photo URL."
+        },
+        "themeMode": {
+          "type": "string",
+          "enum": ["system", "light", "dark"],
+          "description": "Preferred Material 3 appearance mode."
+        },
+        "totalVisits": {
+          "type": "integer",
+          "description": "Cumulative visit count across all linked platforms."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on updates."
+        }
+      },
+      "required": ["userId", "email", "displayName", "hubHandle", "bio", "themeMode", "totalVisits", "createdAt", "updatedAt"]
+    },
+    "SocialLink": {
+      "title": "Social Link",
+      "description": "A linked social media or custom display platform inside a user's unified hub.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "platformKey": {
+          "type": "string",
+          "description": "Normalized platform identifier (youtube, facebook, threads, x, instagram, tiktok, custom, etc.)."
+        },
+        "title": {
+          "type": "string",
+          "description": "Display label for this platform link."
+        },
+        "handle": {
+          "type": "string",
+          "description": "Optional account handle (e.g. @username)."
+        },
+        "url": {
+          "type": "string",
+          "description": "Destination URL opened when tapping the platform."
+        },
+        "subtitle": {
+          "type": "string",
+          "description": "Optional short description shown beneath the link title."
+        },
+        "colorHex": {
+          "type": "string",
+          "description": "Hex accent color (#RRGGBB) used for badges and charts."
+        },
+        "customPlatform": {
+          "type": "boolean",
+          "description": "True when added as a custom platform rather than one of the core social presets."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether this link is enabled and visible in the unified hub."
+        },
+        "featured": {
+          "type": "boolean",
+          "description": "Whether this link is pinned/featured at the top."
+        },
+        "sortOrder": {
+          "type": "integer",
+          "description": "Display order index within the unified hub."
+        },
+        "visitCount": {
+          "type": "integer",
+          "description": "Total recorded visits/clicks for this specific link."
+        },
+        "lastVisitedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server timestamp of the most recent visit."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on updates."
+        }
+      },
+      "required": ["userId", "platformKey", "title", "handle", "url", "subtitle", "colorHex", "customPlatform", "active", "featured", "sortOrder", "visitCount", "createdAt", "updatedAt"]
+    },
+    "VisitEvent": {
+      "title": "Visit Event",
+      "description": "Timestamped visit log entry used to render trend charts and recent activity.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "linkId": {
+          "type": "string",
+          "description": "Document ID of the visited SocialLink."
+        },
+        "platformKey": {
+          "type": "string",
+          "description": "Platform identifier snapshot at visit time."
+        },
+        "platformTitle": {
+          "type": "string",
+          "description": "Display title snapshot at visit time."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["hub_tap", "preview_tap", "share_copy"],
+          "description": "Action source that recorded the visit."
+        },
+        "dayKey": {
+          "type": "string",
+          "description": "Calendar day key formatted as YYYY-MM-DD for 7-day trend grouping."
+        },
+        "visitedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "linkId", "platformKey", "platformTitle", "source", "dayKey", "visitedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User's unified social link hub profile and global settings."
+    },
+    "/users/{userId}/links/{linkId}": {
+      "schema": { "$ref": "#/entities/SocialLink" },
+      "description": "All linked social media and custom display platforms for the user."
+    },
+    "/users/{userId}/visitEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/VisitEvent" },
+      "description": "Real-time visit event history used for the analytics dashboard."
+    }
+  }
+}
