@@ -12,6 +12,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.example.i18n.AppLanguages
+import com.example.i18n.LocalAppStrings
+import com.example.i18n.stringsForLanguage
 
 private val DarkColorScheme = darkColorScheme(
     primary = LuminousIndigo,
@@ -83,6 +86,7 @@ private val AppShapes = Shapes(
 @Composable
 fun LinkHubTheme(
     themeMode: String = "system",
+    languageCode: String = "ar",
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -92,8 +96,13 @@ fun LinkHubTheme(
         else -> systemDark
     }
     val colorScheme = if (useDarkTheme) DarkColorScheme else LightColorScheme
+    val layoutDirection = if (AppLanguages.isRtl(languageCode)) LayoutDirection.Rtl else LayoutDirection.Ltr
+    val strings = stringsForLanguage(languageCode)
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(
+        LocalLayoutDirection provides layoutDirection,
+        LocalAppStrings provides strings
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = Typography,

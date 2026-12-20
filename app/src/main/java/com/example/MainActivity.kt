@@ -22,11 +22,13 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Analytics
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.ManageAccounts
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Analytics
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.ManageAccounts
@@ -56,7 +58,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -64,20 +65,29 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.ai.GrowthAiService
+import com.example.ai.configureAppCheck
 import com.example.auth.signOut
+import com.example.data.GrowthRepository
 import com.example.data.LinkHubRepository
 import com.example.data.SocialLink
 import com.example.data.ThemePreferences
 import com.example.data.UiState
 import com.example.data.UserProfile
 import com.example.data.buildUnifiedShareText
+import com.example.i18n.AppStrings
+import com.example.i18n.LocalAppStrings
+import com.example.i18n.stringsForLanguage
+import com.example.ui.GrowthViewModel
 import com.example.ui.LinkHubViewModel
+import com.example.ui.components.LanguagePickerSheet
 import com.example.ui.screens.AccountScreen
 import com.example.ui.screens.AddEditLinkSheet
 import com.example.ui.screens.AnalyticsScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.HubScreen
 import com.example.ui.screens.PlatformsScreen
+import com.example.ui.screens.StudioScreen
 import com.example.ui.theme.LinkHubTheme
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -87,36 +97,50 @@ import kotlinx.coroutines.launch
 
 private enum class HubDestination(
     val route: String,
-    val labelRes: Int,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector
 ) {
-    HUB("hub", R.string.nav_hub, Icons.Rounded.Hub, Icons.Outlined.Hub),
-    PLATFORMS("platforms", R.string.nav_platforms, Icons.Rounded.Link, Icons.Outlined.Link),
-    ANALYTICS("analytics", R.string.nav_analytics, Icons.Rounded.Analytics, Icons.Outlined.Analytics),
-    ACCOUNT("account", R.string.nav_account, Icons.Rounded.ManageAccounts, Icons.Outlined.ManageAccounts)
+    HUB("hub", Icons.Rounded.Hub, Icons.Outlined.Hub),
+    PLATFORMS("platforms", Icons.Rounded.Link, Icons.Outlined.Link),
+    STUDIO("studio", Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome),
+    ANALYTICS("analytics", Icons.Rounded.Analytics, Icons.Outlined.Analytics),
+    ACCOUNT("account", Icons.Rounded.ManageAccounts, Icons.Outlined.ManageAccounts);
+
+    fun label(strings: AppStrings): String = when (this) {
+        HUB -> strings.navHub
+        PLATFORMS -> strings.navPlatforms
+        STUDIO -> strings.navStudio
+        ANALYTICS -> strings.navAnalytics
+        ACCOUNT -> strings.navAccount
+    }
 }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        configureAppCheck(this, intent)
         enableEdgeToEdge()
         setContent {
             val context = LocalContext.current
             val scope = rememberCoroutineScope()
             val themePreferences = remember(context) { ThemePreferences(context.applicationContext) }
             val themeMode by themePreferences.themeModeFlow.collectAsStateWithLifecycle(initialValue = "system")
+            val languageCode by themePreferences.languageCodeFlow.collectAsStateWithLifecycle(initialValue = "ar")
 
-            LinkHubTheme(themeMode = themeMode) {
+            LinkHubTheme(themeMode = themeMode, languageCode = languageCode) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
                     AppContent(
                         themeMode = themeMode,
+                        languageCode = languageCode,
                         themePreferences = themePreferences,
                         onLocalThemeChange = { mode ->
                             scope.launch { themePreferences.setThemeMode(mode) }
+                        },
+                        onLanguageChange = { code ->
+                            scope.launch { themePreferences.setLanguageCode(code) }
                         }
                     )
                 }
@@ -128,10 +152,13 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AppContent(
     themeMode: String,
+    languageCode: String,
     themePreferences: ThemePreferences,
-    onLocalThemeChange: (String) -> Unit
+    onLocalThemeChange: (String) -> Unit,
+    onLanguageChange: (String) -> Unit
 ) {
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var showLanguagePicker by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
@@ -145,6 +172,8 @@ private fun AppContent(
     if (user == null) {
         AuthScreen(
             themeMode = themeMode,
+            languageCode = languageCode,
+            onOpenLanguagePicker = { showLanguagePicker = true },
             onToggleTheme = onLocalThemeChange,
             onAuthSuccess = { currentUser = Firebase.auth.currentUser }
         )
@@ -155,9 +184,22 @@ private fun AppContent(
                 currentUserId = uid,
                 userEmail = user.email.orEmpty(),
                 themeMode = themeMode,
-                themePreferences = themePreferences
+                languageCode = languageCode,
+                themePreferences = themePreferences,
+                onOpenLanguagePicker = { showLanguagePicker = true }
             )
         }
+    }
+
+    if (showLanguagePicker) {
+        LanguagePickerSheet(
+            currentLanguageCode = languageCode,
+            onSelectLanguage = { selected ->
+                onLanguageChange(selected.code)
+                showLanguagePicker = false
+            },
+            onDismiss = { showLanguagePicker = false }
+        )
     }
 }
 
@@ -166,8 +208,11 @@ private fun AuthenticatedHubShell(
     currentUserId: String,
     userEmail: String,
     themeMode: String,
-    themePreferences: ThemePreferences
+    languageCode: String,
+    themePreferences: ThemePreferences,
+    onOpenLanguagePicker: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
@@ -191,6 +236,24 @@ private fun AuthenticatedHubShell(
         }
     )
 
+    val growthViewModel: GrowthViewModel = viewModel(
+        key = "growth_$currentUserId",
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY]) {
+                    "APPLICATION_KEY missing from CreationExtras"
+                }
+                val databaseId = app.getString(R.string.firestore_database_id)
+                val db = FirebaseFirestore.getInstance(databaseId)
+                GrowthViewModel(
+                    repository = GrowthRepository(db),
+                    aiService = GrowthAiService(),
+                    currentUserId = currentUserId
+                )
+            }
+        }
+    )
+
     val profileState by viewModel.profileState.collectAsStateWithLifecycle()
     val linksState by viewModel.linksState.collectAsStateWithLifecycle()
     val filteredLinks by viewModel.filteredLinks.collectAsStateWithLifecycle()
@@ -200,12 +263,29 @@ private fun AuthenticatedHubShell(
     val editorSheet by viewModel.editorSheet.collectAsStateWithLifecycle()
     val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
 
+    val competitorsState by growthViewModel.competitorsState.collectAsStateWithLifecycle()
+    val suggestionsState by growthViewModel.suggestionsState.collectAsStateWithLifecycle()
+    val scheduledPostsState by growthViewModel.scheduledPostsState.collectAsStateWithLifecycle()
+    val automationConfigState by growthViewModel.automationConfigState.collectAsStateWithLifecycle()
+    val adaptedCaptions by growthViewModel.adaptedCaptions.collectAsStateWithLifecycle()
+    val isAnalyzingCompetitor by growthViewModel.isAnalyzingCompetitor.collectAsStateWithLifecycle()
+    val isGeneratingIdeas by growthViewModel.isGeneratingIdeas.collectAsStateWithLifecycle()
+    val isGeneratingSchedule by growthViewModel.isGeneratingSchedule.collectAsStateWithLifecycle()
+    val isAdaptingPost by growthViewModel.isAdaptingPost.collectAsStateWithLifecycle()
+    val isSendingWebhook by growthViewModel.isSendingWebhook.collectAsStateWithLifecycle()
+    val aiError by growthViewModel.aiError.collectAsStateWithLifecycle()
+
     val effectiveTheme = (profileState as? UiState.Success)?.data?.themeMode ?: themeMode
     var selectedRoute by rememberSaveable { mutableStateOf(HubDestination.HUB.route) }
     val currentDest = HubDestination.entries.firstOrNull { it.route == selectedRoute } ?: HubDestination.HUB
 
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { message ->
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+    LaunchedEffect(growthViewModel) {
+        growthViewModel.messages.collect { message ->
             snackbarHostState.showSnackbar(message)
         }
     }
@@ -224,9 +304,28 @@ private fun AuthenticatedHubShell(
             putExtra(Intent.EXTRA_TEXT, text)
         }
         try {
-            context.startActivity(Intent.createChooser(intent, "مشاركة الرابط الموحد"))
+            context.startActivity(Intent.createChooser(intent, strings.shareTitle))
         } catch (_: ActivityNotFoundException) {
-            viewModel.notifyMessage("لا يوجد تطبيق متاح للمشاركة حالياً.")
+            viewModel.notifyMessage(stringsForLanguage(languageCode).msgNoShareApp)
+        }
+    }
+
+    fun sharePostContent(text: String, mediaUriString: String?) {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            val uri = mediaUriString?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
+            if (uri != null) {
+                type = context.contentResolver.getType(uri) ?: "*/*"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } else {
+                type = "text/plain"
+            }
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        try {
+            context.startActivity(Intent.createChooser(intent, strings.shareTitle))
+        } catch (_: ActivityNotFoundException) {
+            viewModel.notifyMessage(stringsForLanguage(languageCode).msgNoShareApp)
         }
     }
 
@@ -236,7 +335,7 @@ private fun AuthenticatedHubShell(
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link.url))
             context.startActivity(intent)
         } catch (_: Exception) {
-            viewModel.notifyMessage("تم تسجيل الزيارة، تعذر فتح الرابط خارجياً.")
+            viewModel.notifyMessage(strings.msgExternalOpenFailed)
         }
     }
 
@@ -257,10 +356,10 @@ private fun AuthenticatedHubShell(
                             icon = {
                                 Icon(
                                     imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                    contentDescription = stringResource(dest.labelRes)
+                                    contentDescription = dest.label(strings)
                                 )
                             },
-                            label = { Text(stringResource(dest.labelRes)) },
+                            label = { Text(dest.label(strings)) },
                             modifier = Modifier.testTag("nav_${dest.route}")
                         )
                     }
@@ -277,7 +376,7 @@ private fun AuthenticatedHubShell(
                         ExtendedFloatingActionButton(
                             onClick = { viewModel.openAddSheet(null) },
                             icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                            text = { Text(stringResource(R.string.add_platform)) },
+                            text = { Text(strings.addPlatform) },
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.testTag("fab_add_platform")
@@ -299,10 +398,10 @@ private fun AuthenticatedHubShell(
                                     icon = {
                                         Icon(
                                             imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                            contentDescription = stringResource(dest.labelRes)
+                                            contentDescription = dest.label(strings)
                                         )
                                     },
-                                    label = { Text(stringResource(dest.labelRes), maxLines = 1) },
+                                    label = { Text(dest.label(strings), maxLines = 1) },
                                     modifier = Modifier.testTag("nav_${dest.route}")
                                 )
                             }
@@ -322,6 +421,8 @@ private fun AuthenticatedHubShell(
                                 linksState = linksState,
                                 analytics = analytics,
                                 themeMode = effectiveTheme,
+                                languageCode = languageCode,
+                                onOpenLanguagePicker = onOpenLanguagePicker,
                                 onToggleTheme = {
                                     viewModel.updateThemeMode(if (effectiveTheme == "dark") "light" else "dark")
                                 },
@@ -329,7 +430,7 @@ private fun AuthenticatedHubShell(
                                     copyToClipboard(
                                         label = "LinkHub",
                                         text = buildUnifiedShareText(profile, links),
-                                        successMsg = "تم نسخ الرابط الموحد مع جميع منصاتك ✓"
+                                        successMsg = strings.msgCopiedUnified
                                     )
                                 },
                                 onShareUnifiedLink = { profile, links ->
@@ -337,7 +438,7 @@ private fun AuthenticatedHubShell(
                                 },
                                 onOpenLink = { link -> openSocialLink(link, "hub_tap") },
                                 onCopySingleLink = { link ->
-                                    copyToClipboard(link.title, link.url, "تم نسخ رابط ${link.title}")
+                                    copyToClipboard(link.title, link.url, "${strings.msgCopiedPrefix}${link.title}")
                                     viewModel.recordVisit(link, "share_copy")
                                 },
                                 onQuickAddPreset = { preset -> viewModel.openAddSheet(preset) },
@@ -361,13 +462,107 @@ private fun AuthenticatedHubShell(
                                 onDeleteLink = viewModel::deleteLink,
                                 onOpenLink = { link -> openSocialLink(link, "preview_tap") },
                                 onCopyLink = { link ->
-                                    copyToClipboard(link.title, link.url, "تم نسخ رابط ${link.title}")
+                                    copyToClipboard(link.title, link.url, "${strings.msgCopiedPrefix}${link.title}")
                                     viewModel.recordVisit(link, "share_copy")
                                 }
                             )
 
+                            HubDestination.STUDIO -> {
+                                val linked = (linksState as? UiState.Success)?.data.orEmpty()
+                                val comps = (competitorsState as? UiState.Success)?.data.orEmpty()
+                                val ideas = (suggestionsState as? UiState.Success)?.data.orEmpty()
+                                val scheduled = (scheduledPostsState as? UiState.Success)?.data.orEmpty()
+                                val autoConfig = (automationConfigState as? UiState.Success)?.data
+                                StudioScreen(
+                                    languageCode = languageCode,
+                                    linkedPlatforms = linked,
+                                    competitors = comps,
+                                    suggestions = ideas,
+                                    scheduledPosts = scheduled,
+                                    automationConfig = autoConfig,
+                                    adaptedCaptions = adaptedCaptions,
+                                    isAnalyzingCompetitor = isAnalyzingCompetitor,
+                                    isGeneratingIdeas = isGeneratingIdeas,
+                                    isGeneratingSchedule = isGeneratingSchedule,
+                                    isAdaptingPost = isAdaptingPost,
+                                    isSendingWebhook = isSendingWebhook,
+                                    aiError = aiError,
+                                    onDismissError = growthViewModel::clearAiError,
+                                    onAnalyzeCompetitor = { name, platformKey, region, niche, handle ->
+                                        growthViewModel.analyzeCompetitor(name, platformKey, region, niche, handle, languageCode)
+                                    },
+                                    onDeleteCompetitor = growthViewModel::deleteCompetitor,
+                                    onGenerateIdeas = { niche, region ->
+                                        growthViewModel.generateMediaSuggestions(
+                                            niche = niche,
+                                            region = region,
+                                            linkedPlatforms = linked.filter { it.active }.map { it.platformKey },
+                                            languageCode = languageCode
+                                        )
+                                    },
+                                    onScheduleSuggestion = { suggestion ->
+                                        growthViewModel.scheduleSuggestion(
+                                            suggestion = suggestion,
+                                            allPlatforms = linked.filter { it.active }.map { it.platformKey },
+                                            dayOffset = 1,
+                                            languageCode = languageCode
+                                        )
+                                    },
+                                    onDeleteSuggestion = growthViewModel::deleteSuggestion,
+                                    onGenerateWeeklySchedule = { niche, region ->
+                                        growthViewModel.generateWeeklySchedule(
+                                            niche = niche,
+                                            region = region,
+                                            linkedPlatforms = linked.filter { it.active }.map { it.platformKey },
+                                            languageCode = languageCode
+                                        )
+                                    },
+                                    onShareScheduledPost = { post ->
+                                        sharePostContent("${post.title}\n\n${post.caption}", post.mediaUri)
+                                    },
+                                    onMarkPlatformDone = growthViewModel::markPlatformPublished,
+                                    onTogglePostStatus = { post ->
+                                        val next = if (post.status == "published") "scheduled" else "published"
+                                        growthViewModel.updatePostStatus(post.id, next)
+                                    },
+                                    onDeleteScheduledPost = growthViewModel::deleteScheduledPost,
+                                    onAdaptPost = { caption, mediaType, source, targets ->
+                                        growthViewModel.adaptPostForPlatforms(caption, mediaType, source, targets, languageCode)
+                                    },
+                                    onQueuePost = { title, caption, mediaType, mediaUri, source, targets, dateKey, timeLabel, sendWebhook ->
+                                        growthViewModel.addManualScheduledPost(
+                                            title = title,
+                                            caption = caption,
+                                            mediaType = mediaType,
+                                            mediaUri = mediaUri,
+                                            sourcePlatform = source,
+                                            targetPlatforms = targets,
+                                            dateKey = dateKey,
+                                            timeLabel = timeLabel,
+                                            languageCode = languageCode,
+                                            autoSendWebhook = sendWebhook
+                                        )
+                                    },
+                                    onShareExternal = { text, mediaUri -> sharePostContent(text, mediaUri) },
+                                    onCopyText = { text ->
+                                        copyToClipboard("Studio", text, if (languageCode == "ar") "تم النسخ ✓" else "Copied ✓")
+                                    },
+                                    onSaveAutomation = { autoCrossPost, webhookUrl, defaultRegion, defaultNiche, targets ->
+                                        growthViewModel.saveAutomationConfig(
+                                            autoCrossPost = autoCrossPost,
+                                            webhookUrl = webhookUrl,
+                                            defaultRegion = defaultRegion,
+                                            defaultNiche = defaultNiche,
+                                            targetPlatforms = targets,
+                                            languageCode = languageCode
+                                        )
+                                    }
+                                )
+                            }
+
                             HubDestination.ANALYTICS -> AnalyticsScreen(
                                 analytics = analytics,
+                                languageCode = languageCode,
                                 onOpenLink = { link -> openSocialLink(link, "preview_tap") },
                                 onResetAnalytics = viewModel::resetAnalytics
                             )
@@ -376,7 +571,9 @@ private fun AuthenticatedHubShell(
                                 userEmail = userEmail,
                                 profileState = profileState,
                                 themeMode = effectiveTheme,
+                                languageCode = languageCode,
                                 isSaving = isSaving,
+                                onOpenLanguagePicker = onOpenLanguagePicker,
                                 onSaveProfile = viewModel::updateProfile,
                                 onThemeModeChange = viewModel::updateThemeMode,
                                 onSignOut = {

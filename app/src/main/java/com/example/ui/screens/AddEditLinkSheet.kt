@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -49,18 +48,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.R
 import com.example.data.PlatformCatalog
 import com.example.data.PlatformPreset
 import com.example.data.SocialLink
 import com.example.data.isValidDestinationUrl
 import com.example.data.normalizeLinkUrl
 import com.example.data.parseHexColor
+import com.example.i18n.LocalAppStrings
 import com.example.ui.components.PlatformBadge
 import com.example.ui.theme.JakartaFontFamily
 
@@ -83,6 +81,8 @@ fun AddEditLinkSheet(
         featured: Boolean
     ) -> Unit
 ) {
+    val strings = LocalAppStrings.current
+    val isArabic = strings.languageCode == "ar"
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val defaultPreset = editingLink?.let { PlatformCatalog.findPreset(it.platformKey) }
@@ -93,7 +93,9 @@ fun AddEditLinkSheet(
         mutableStateOf(editingLink?.platformKey ?: defaultPreset.key)
     }
     var title by remember {
-        mutableStateOf(editingLink?.title ?: defaultPreset.arabicName)
+        mutableStateOf(
+            editingLink?.title ?: if (isArabic) defaultPreset.arabicName else defaultPreset.englishName
+        )
     }
     var handle by remember {
         mutableStateOf(editingLink?.handle ?: "")
@@ -134,7 +136,6 @@ fun AddEditLinkSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Sheet Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -151,12 +152,12 @@ fun AddEditLinkSheet(
                     )
                     Column {
                         Text(
-                            text = if (editingLink == null) stringResource(R.string.add_platform) else stringResource(R.string.edit_platform),
+                            text = if (editingLink == null) strings.addPlatform else strings.editPlatform,
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "اختر منصة جاهزة أو أضف أي رابط عرض مخصص",
+                            text = strings.sheetSubtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -165,14 +166,13 @@ fun AddEditLinkSheet(
                 IconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = stringResource(R.string.cancel)
+                        contentDescription = strings.cancel
                     )
                 }
             }
 
-            // Platform preset picker
             Text(
-                text = "اختر المنصة",
+                text = strings.sheetPickPlatform,
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -193,13 +193,11 @@ fun AddEditLinkSheet(
                             .clickable {
                                 selectedPresetKey = preset.key
                                 if (editingLink == null) {
-                                    title = if (preset.key == "custom") "" else preset.arabicName
-                                    colorHex = preset.colorHex
-                                    isCustomPlatform = !preset.isCore
-                                } else {
-                                    colorHex = preset.colorHex
-                                    isCustomPlatform = !preset.isCore
+                                    title = if (preset.key == "custom") ""
+                                    else if (isArabic) preset.arabicName else preset.englishName
                                 }
+                                colorHex = preset.colorHex
+                                isCustomPlatform = !preset.isCore
                                 validationError = null
                             }
                             .testTag("preset_chip_${preset.key}")
@@ -215,7 +213,7 @@ fun AddEditLinkSheet(
                                 size = 28.dp
                             )
                             Text(
-                                text = preset.arabicName,
+                                text = if (isArabic) preset.arabicName else preset.englishName,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                 color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
@@ -225,15 +223,14 @@ fun AddEditLinkSheet(
                 }
             }
 
-            // Display Name
             OutlinedTextField(
                 value = title,
                 onValueChange = {
                     title = it.take(60)
                     validationError = null
                 },
-                label = { Text("اسم المنصة المعروض") },
-                placeholder = { Text("مثال: يوتيوب، متجري الإلكتروني، البودكاست") },
+                label = { Text(strings.sheetDisplayName) },
+                placeholder = { Text(strings.sheetDisplayNameHint) },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
@@ -241,7 +238,6 @@ fun AddEditLinkSheet(
                     .testTag("link_title_input")
             )
 
-            // Handle
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 OutlinedTextField(
                     value = handle,
@@ -249,7 +245,7 @@ fun AddEditLinkSheet(
                         handle = it.take(80)
                         validationError = null
                     },
-                    label = { Text("اسم المستخدم / Handle (اختياري)") },
+                    label = { Text(strings.sheetHandle) },
                     placeholder = { Text("@${selectedPreset?.placeholderHandle ?: "username"}") },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
@@ -259,7 +255,6 @@ fun AddEditLinkSheet(
                 )
             }
 
-            // Direct URL
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 OutlinedTextField(
                     value = url,
@@ -267,14 +262,9 @@ fun AddEditLinkSheet(
                         url = it.take(500)
                         validationError = null
                     },
-                    label = { Text("الرابط الكامل (أو اتركه ليُنشأ من المعرف)") },
+                    label = { Text(strings.sheetUrl) },
                     placeholder = { Text("${selectedPreset?.urlPrefix ?: "https://"}${selectedPreset?.placeholderHandle ?: "example.com"}") },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.Link,
-                            contentDescription = null
-                        )
-                    },
+                    leadingIcon = { Icon(imageVector = Icons.Rounded.Link, contentDescription = null) },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
@@ -296,12 +286,11 @@ fun AddEditLinkSheet(
                 }
             }
 
-            // Subtitle / short description
             OutlinedTextField(
                 value = subtitle,
                 onValueChange = { subtitle = it.take(120) },
-                label = { Text("وصف مختصر (اختياري)") },
-                placeholder = { Text("مثال: أحدث الفيديوهات الأسبوعية") },
+                label = { Text(strings.sheetSubtitleField) },
+                placeholder = { Text(strings.sheetSubtitleHint) },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
@@ -309,9 +298,8 @@ fun AddEditLinkSheet(
                     .testTag("link_subtitle_input")
             )
 
-            // Accent Color Picker
             Text(
-                text = "لون التمييز في الرابط والإحصائيات",
+                text = strings.sheetColorLabel,
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -351,7 +339,6 @@ fun AddEditLinkSheet(
                 }
             }
 
-            // Active & Featured toggles
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -366,7 +353,7 @@ fun AddEditLinkSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "إظهار المنصة في الرابط الموحد",
+                            text = strings.sheetShowToggle,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium
                         )
@@ -384,7 +371,7 @@ fun AddEditLinkSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "تثبيت في أعلى الرابط الموحد",
+                            text = strings.sheetPinToggle,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium
                         )
@@ -411,8 +398,8 @@ fun AddEditLinkSheet(
                 onClick = {
                     val resolvedUrl = normalizeLinkUrl(url, selectedPreset, handle)
                     when {
-                        title.trim().isEmpty() -> validationError = "يرجى إدخال اسم المنصة."
-                        !isValidDestinationUrl(resolvedUrl) -> validationError = "يرجى إدخال رابط صحيح أو اسم مستخدم لإنشاء الرابط تلقائياً."
+                        title.trim().isEmpty() -> validationError = strings.sheetErrName
+                        !isValidDestinationUrl(resolvedUrl) -> validationError = strings.sheetErrUrl
                         else -> onSave(
                             selectedPresetKey,
                             title.trim(),
@@ -441,7 +428,7 @@ fun AddEditLinkSheet(
                     )
                 } else {
                     Text(
-                        text = if (editingLink == null) "إضافة إلى الرابط الموحد" else "حفظ التعديلات",
+                        text = if (editingLink == null) strings.sheetSaveNew else strings.saveChanges,
                         style = MaterialTheme.typography.titleMedium
                     )
                 }

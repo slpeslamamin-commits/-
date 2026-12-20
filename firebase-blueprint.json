@@ -5,49 +5,16 @@
       "description": "Authenticated user's unified social link hub profile linked to their Gmail account.",
       "type": "object",
       "properties": {
-        "userId": {
-          "type": "string",
-          "description": "Firebase Auth UID of the profile owner."
-        },
-        "email": {
-          "type": "string",
-          "description": "Linked Gmail account email address."
-        },
-        "displayName": {
-          "type": "string",
-          "description": "Public display name shown at the top of the unified link hub."
-        },
-        "hubHandle": {
-          "type": "string",
-          "description": "Unique lowercase slug used for the unified hub link."
-        },
-        "bio": {
-          "type": "string",
-          "description": "Short creator or brand bio displayed under the name."
-        },
-        "photoUrl": {
-          "type": "string",
-          "description": "Optional Google profile photo URL."
-        },
-        "themeMode": {
-          "type": "string",
-          "enum": ["system", "light", "dark"],
-          "description": "Preferred Material 3 appearance mode."
-        },
-        "totalVisits": {
-          "type": "integer",
-          "description": "Cumulative visit count across all linked platforms."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp set via FieldValue.serverTimestamp() when created."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp set via FieldValue.serverTimestamp() on updates."
-        }
+        "userId": { "type": "string", "description": "Firebase Auth UID of the profile owner." },
+        "email": { "type": "string", "description": "Linked Gmail account email address." },
+        "displayName": { "type": "string", "description": "Public display name shown at the top of the unified link hub." },
+        "hubHandle": { "type": "string", "description": "Unique lowercase slug used for the unified hub link." },
+        "bio": { "type": "string", "description": "Short creator or brand bio displayed under the name." },
+        "photoUrl": { "type": "string", "description": "Optional Google profile photo URL." },
+        "themeMode": { "type": "string", "enum": ["system", "light", "dark"], "description": "Preferred Material 3 appearance mode." },
+        "totalVisits": { "type": "integer", "description": "Cumulative visit count across all linked platforms." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on updates." }
       },
       "required": ["userId", "email", "displayName", "hubHandle", "bio", "themeMode", "totalVisits", "createdAt", "updatedAt"]
     },
@@ -56,69 +23,21 @@
       "description": "A linked social media or custom display platform inside a user's unified hub.",
       "type": "object",
       "properties": {
-        "userId": {
-          "type": "string",
-          "description": "Firebase Auth UID of the owner."
-        },
-        "platformKey": {
-          "type": "string",
-          "description": "Normalized platform identifier (youtube, facebook, threads, x, instagram, tiktok, custom, etc.)."
-        },
-        "title": {
-          "type": "string",
-          "description": "Display label for this platform link."
-        },
-        "handle": {
-          "type": "string",
-          "description": "Optional account handle (e.g. @username)."
-        },
-        "url": {
-          "type": "string",
-          "description": "Destination URL opened when tapping the platform."
-        },
-        "subtitle": {
-          "type": "string",
-          "description": "Optional short description shown beneath the link title."
-        },
-        "colorHex": {
-          "type": "string",
-          "description": "Hex accent color (#RRGGBB) used for badges and charts."
-        },
-        "customPlatform": {
-          "type": "boolean",
-          "description": "True when added as a custom platform rather than one of the core social presets."
-        },
-        "active": {
-          "type": "boolean",
-          "description": "Whether this link is enabled and visible in the unified hub."
-        },
-        "featured": {
-          "type": "boolean",
-          "description": "Whether this link is pinned/featured at the top."
-        },
-        "sortOrder": {
-          "type": "integer",
-          "description": "Display order index within the unified hub."
-        },
-        "visitCount": {
-          "type": "integer",
-          "description": "Total recorded visits/clicks for this specific link."
-        },
-        "lastVisitedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Optional server timestamp of the most recent visit."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp set via FieldValue.serverTimestamp() when created."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp set via FieldValue.serverTimestamp() on updates."
-        }
+        "userId": { "type": "string" },
+        "platformKey": { "type": "string" },
+        "title": { "type": "string" },
+        "handle": { "type": "string" },
+        "url": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "colorHex": { "type": "string" },
+        "customPlatform": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "featured": { "type": "boolean" },
+        "sortOrder": { "type": "integer" },
+        "visitCount": { "type": "integer" },
+        "lastVisitedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "platformKey", "title", "handle", "url", "subtitle", "colorHex", "customPlatform", "active", "featured", "sortOrder", "visitCount", "createdAt", "updatedAt"]
     },
@@ -127,38 +46,97 @@
       "description": "Timestamped visit log entry used to render trend charts and recent activity.",
       "type": "object",
       "properties": {
-        "userId": {
-          "type": "string",
-          "description": "Firebase Auth UID of the owner."
-        },
-        "linkId": {
-          "type": "string",
-          "description": "Document ID of the visited SocialLink."
-        },
-        "platformKey": {
-          "type": "string",
-          "description": "Platform identifier snapshot at visit time."
-        },
-        "platformTitle": {
-          "type": "string",
-          "description": "Display title snapshot at visit time."
-        },
-        "source": {
-          "type": "string",
-          "enum": ["hub_tap", "preview_tap", "share_copy"],
-          "description": "Action source that recorded the visit."
-        },
-        "dayKey": {
-          "type": "string",
-          "description": "Calendar day key formatted as YYYY-MM-DD for 7-day trend grouping."
-        },
-        "visitedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp set via FieldValue.serverTimestamp()."
-        }
+        "userId": { "type": "string" },
+        "linkId": { "type": "string" },
+        "platformKey": { "type": "string" },
+        "platformTitle": { "type": "string" },
+        "source": { "type": "string", "enum": ["hub_tap", "preview_tap", "share_copy"] },
+        "dayKey": { "type": "string" },
+        "visitedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "linkId", "platformKey", "platformTitle", "source", "dayKey", "visitedAt"]
+    },
+    "CompetitorInsight": {
+      "title": "Competitor Insight",
+      "description": "AI-analyzed global competitor profile and strategy insights.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "platformKey": { "type": "string" },
+        "region": { "type": "string" },
+        "niche": { "type": "string" },
+        "handle": { "type": "string" },
+        "followersEstimate": { "type": "string" },
+        "postingFrequency": { "type": "string" },
+        "strengths": { "type": "string" },
+        "contentGaps": { "type": "string" },
+        "viralHooks": { "type": "string" },
+        "recommendedStrategy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "platformKey", "region", "niche", "handle", "followersEstimate", "postingFrequency", "strengths", "contentGaps", "viralHooks", "recommendedStrategy", "createdAt", "updatedAt"]
+    },
+    "ContentSuggestion": {
+      "title": "Content Suggestion",
+      "description": "AI-generated future image or video publishing suggestion.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "mediaType": { "type": "string", "enum": ["image", "carousel", "short_video", "long_video"] },
+        "title": { "type": "string" },
+        "hook": { "type": "string" },
+        "visualPrompt": { "type": "string" },
+        "caption": { "type": "string" },
+        "hashtags": { "type": "string" },
+        "targetPlatform": { "type": "string" },
+        "bestTimeLabel": { "type": "string" },
+        "estimatedReach": { "type": "string" },
+        "scheduled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "mediaType", "title", "hook", "visualPrompt", "caption", "hashtags", "targetPlatform", "bestTimeLabel", "estimatedReach", "scheduled", "createdAt", "updatedAt"]
+    },
+    "ScheduledPost": {
+      "title": "Scheduled Post",
+      "description": "Multi-platform scheduled or cross-posted content item.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "caption": { "type": "string" },
+        "mediaType": { "type": "string", "enum": ["image", "carousel", "short_video", "long_video", "text"] },
+        "mediaUri": { "type": "string" },
+        "sourcePlatform": { "type": "string" },
+        "targetPlatforms": { "type": "array", "items": { "type": "string" } },
+        "adaptedNotes": { "type": "string" },
+        "scheduledDateKey": { "type": "string" },
+        "scheduledTimeLabel": { "type": "string" },
+        "status": { "type": "string", "enum": ["draft", "scheduled", "ready", "published"] },
+        "publishedPlatforms": { "type": "array", "items": { "type": "string" } },
+        "webhookSent": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "caption", "mediaType", "mediaUri", "sourcePlatform", "targetPlatforms", "adaptedNotes", "scheduledDateKey", "scheduledTimeLabel", "status", "publishedPlatforms", "webhookSent", "createdAt", "updatedAt"]
+    },
+    "AutomationConfig": {
+      "title": "Automation Config",
+      "description": "Cross-posting automation rules and optional webhook bridge URL.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "autoCrossPost": { "type": "boolean" },
+        "webhookUrl": { "type": "string" },
+        "defaultRegion": { "type": "string" },
+        "defaultNiche": { "type": "string" },
+        "targetPlatforms": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "autoCrossPost", "webhookUrl", "defaultRegion", "defaultNiche", "targetPlatforms", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -173,6 +151,22 @@
     "/users/{userId}/visitEvents/{eventId}": {
       "schema": { "$ref": "#/entities/VisitEvent" },
       "description": "Real-time visit event history used for the analytics dashboard."
+    },
+    "/users/{userId}/competitors/{competitorId}": {
+      "schema": { "$ref": "#/entities/CompetitorInsight" },
+      "description": "Saved global competitor analyses generated with Gemini AI."
+    },
+    "/users/{userId}/contentSuggestions/{suggestionId}": {
+      "schema": { "$ref": "#/entities/ContentSuggestion" },
+      "description": "AI-generated image and video content suggestions."
+    },
+    "/users/{userId}/scheduledPosts/{postId}": {
+      "schema": { "$ref": "#/entities/ScheduledPost" },
+      "description": "Cross-platform publishing schedule and dispatch queue."
+    },
+    "/users/{userId}/automationSettings/{configId}": {
+      "schema": { "$ref": "#/entities/AutomationConfig" },
+      "description": "Cross-posting automation preferences and optional webhook endpoint."
     }
   }
 }

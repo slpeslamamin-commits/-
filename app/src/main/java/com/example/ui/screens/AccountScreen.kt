@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,10 +20,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Verified
@@ -63,6 +66,9 @@ import com.example.R
 import com.example.data.UiState
 import com.example.data.UserProfile
 import com.example.data.formatRelativeTime
+import com.example.i18n.AppLanguages
+import com.example.i18n.LocalAppStrings
+import com.example.ui.components.IntellectualPropertyCard
 import com.example.ui.theme.JakartaFontFamily
 
 @Composable
@@ -70,11 +76,15 @@ fun AccountScreen(
     userEmail: String,
     profileState: UiState<UserProfile?>,
     themeMode: String,
+    languageCode: String,
     isSaving: Boolean,
+    onOpenLanguagePicker: () -> Unit,
     onSaveProfile: (displayName: String, hubHandle: String, bio: String) -> Unit,
     onThemeModeChange: (String) -> Unit,
     onSignOut: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
+    val activeLanguage = remember(languageCode) { AppLanguages.findByCode(languageCode) }
     val profile = (profileState as? UiState.Success)?.data
     var displayName by remember { mutableStateOf("") }
     var hubHandle by remember { mutableStateOf("") }
@@ -104,12 +114,12 @@ fun AccountScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "الحساب والإعدادات",
+                        text = strings.accountTitle,
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "إدارة حساب Gmail المربوط والرابط الموحد والمظهر",
+                        text = strings.accountSubtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -169,13 +179,13 @@ fun AccountScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
-                                    text = profile?.displayName?.ifBlank { "حساب Google" } ?: "حساب Google",
+                                    text = profile?.displayName?.ifBlank { "Google" } ?: "Google",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Icon(
                                     imageVector = Icons.Rounded.Verified,
-                                    contentDescription = "مربوط وموثق",
+                                    contentDescription = null,
                                     tint = MaterialTheme.colorScheme.secondary,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -200,12 +210,99 @@ fun AccountScreen(
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
-                                    text = "آخر مزامنة: ${formatRelativeTime(profile?.updatedAt)}",
+                                    text = "${strings.accountLastSyncPrefix}${formatRelativeTime(profile?.updatedAt, languageCode)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.tertiary
                                 )
                             }
                         }
+                    }
+                }
+            }
+
+            // World Language Selector Card
+            item {
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
+                        .clickable(onClick = onOpenLanguagePicker)
+                        .testTag("account_language_card")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Language,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = strings.languageSectionTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = strings.languageSectionSubtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(100.dp),
+                                    color = MaterialTheme.colorScheme.secondaryContainer
+                                ) {
+                                    Text(
+                                        text = "${activeLanguage.nativeName} · ${activeLanguage.code.uppercase()}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                                if (activeLanguage.isRtl) {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = MaterialTheme.colorScheme.tertiaryContainer
+                                    ) {
+                                        Text(
+                                            text = "RTL",
+                                            fontFamily = JakartaFontFamily,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -223,14 +320,14 @@ fun AccountScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            text = "مظهر التطبيق (الوضع الداكن / الفاتح)",
+                            text = strings.accountThemeTitle,
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         val options = listOf(
-                            Triple("system", stringResource(R.string.theme_system), Icons.Rounded.BrightnessAuto),
-                            Triple("light", stringResource(R.string.theme_light), Icons.Rounded.LightMode),
-                            Triple("dark", stringResource(R.string.theme_dark), Icons.Rounded.DarkMode)
+                            Triple("system", strings.themeSystem, Icons.Rounded.BrightnessAuto),
+                            Triple("light", strings.themeLight, Icons.Rounded.LightMode),
+                            Triple("dark", strings.themeDark, Icons.Rounded.DarkMode)
                         )
                         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                             options.forEachIndexed { index, (key, label, icon) ->
@@ -271,14 +368,14 @@ fun AccountScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            text = "تخصيص الرابط الموحد",
+                            text = strings.accountCustomizeTitle,
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         OutlinedTextField(
                             value = displayName,
                             onValueChange = { displayName = it.take(80) },
-                            label = { Text("الاسم المعروض") },
+                            label = { Text(strings.accountNameLabel) },
                             singleLine = true,
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier
@@ -289,7 +386,7 @@ fun AccountScreen(
                             OutlinedTextField(
                                 value = hubHandle,
                                 onValueChange = { hubHandle = it.take(40) },
-                                label = { Text("معرف الرابط الموحد (rabti.me/@...)") },
+                                label = { Text(strings.accountHandleLabel) },
                                 prefix = { Text("@") },
                                 singleLine = true,
                                 shape = RoundedCornerShape(16.dp),
@@ -301,7 +398,7 @@ fun AccountScreen(
                         OutlinedTextField(
                             value = bio,
                             onValueChange = { bio = it.take(280) },
-                            label = { Text("نبذة تعريفية قصيرة") },
+                            label = { Text(strings.accountBioLabel) },
                             minLines = 2,
                             maxLines = 4,
                             shape = RoundedCornerShape(16.dp),
@@ -327,7 +424,7 @@ fun AccountScreen(
                             } else {
                                 Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("حفظ التعديلات ومزامنتها")
+                                Text(strings.accountSaveProfile)
                             }
                         }
                     }
@@ -355,10 +452,15 @@ fun AccountScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = stringResource(R.string.sign_out),
+                        text = strings.signOut,
                         style = MaterialTheme.typography.titleSmall
                     )
                 }
+            }
+
+            // Intellectual Property & Contact Card
+            item {
+                IntellectualPropertyCard()
             }
 
             item { Spacer(modifier = Modifier.height(16.dp)) }

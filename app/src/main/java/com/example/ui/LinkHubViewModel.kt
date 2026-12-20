@@ -108,11 +108,12 @@ class LinkHubViewModel(
 
     val analyticsSummary: StateFlow<AnalyticsSummary> = combine(
         linksState,
-        visitEventsState
-    ) { linksUi, eventsUi ->
+        visitEventsState,
+        themePreferences.languageCodeFlow
+    ) { linksUi, eventsUi, langCode ->
         val links = (linksUi as? UiState.Success)?.data.orEmpty()
         val events = (eventsUi as? UiState.Success)?.data.orEmpty()
-        val buckets = buildLast7DaysBuckets(events)
+        val buckets = buildLast7DaysBuckets(events, langCode)
         val totalFromLinks = links.sumOf { it.visitCount }
         val ranked = links.sortedByDescending { it.visitCount }
         AnalyticsSummary(

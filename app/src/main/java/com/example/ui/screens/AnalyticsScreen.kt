@@ -58,6 +58,7 @@ import com.example.data.AnalyticsSummary
 import com.example.data.SocialLink
 import com.example.data.formatRelativeTime
 import com.example.data.parseHexColor
+import com.example.i18n.LocalAppStrings
 import com.example.ui.components.DailyTrendChart
 import com.example.ui.components.PlatformBadge
 import com.example.ui.components.PlatformDistributionChart
@@ -67,9 +68,11 @@ import com.example.ui.theme.JakartaFontFamily
 @Composable
 fun AnalyticsScreen(
     analytics: AnalyticsSummary,
+    languageCode: String,
     onOpenLink: (SocialLink) -> Unit,
     onResetAnalytics: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     var showResetDialog by remember { mutableStateOf(false) }
 
     Box(
@@ -91,12 +94,12 @@ fun AnalyticsScreen(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "لوحة تحكم الإحصائيات",
+                            text = strings.analyticsTitle,
                             style = MaterialTheme.typography.headlineMedium,
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
-                            text = "تتبع فوري ومستمر للزيارات لكل رابط ومنصة",
+                            text = strings.analyticsSubtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -108,7 +111,7 @@ fun AnalyticsScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.RestartAlt,
-                                contentDescription = "تصفير الإحصائيات",
+                                contentDescription = strings.resetDialogTitle,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -116,7 +119,6 @@ fun AnalyticsScreen(
                 }
             }
 
-            // 2x2 KPI Grid
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
@@ -124,14 +126,14 @@ fun AnalyticsScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         KpiCard(
-                            title = stringResource(R.string.stat_total_visits),
+                            title = strings.statTotalVisits,
                             value = analytics.totalVisits.toString(),
                             icon = Icons.Rounded.Visibility,
                             accent = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.weight(1f)
                         )
                         KpiCard(
-                            title = stringResource(R.string.stat_last_7_days),
+                            title = strings.statLast7Days,
                             value = analytics.last7DaysVisits.toString(),
                             icon = Icons.AutoMirrored.Rounded.TrendingUp,
                             accent = MaterialTheme.colorScheme.secondary,
@@ -143,14 +145,14 @@ fun AnalyticsScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         KpiCard(
-                            title = stringResource(R.string.stat_active_links),
+                            title = strings.statActiveLinks,
                             value = "${analytics.activeCount} / ${analytics.totalCount}",
                             icon = Icons.Rounded.Hub,
                             accent = MaterialTheme.colorScheme.tertiary,
                             modifier = Modifier.weight(1f)
                         )
                         KpiCard(
-                            title = stringResource(R.string.stat_top_platform),
+                            title = strings.statTopPlatform,
                             value = analytics.topPlatform?.title ?: "—",
                             icon = Icons.Rounded.EmojiEvents,
                             accent = Color(0xFFF59E0B),
@@ -161,7 +163,6 @@ fun AnalyticsScreen(
                 }
             }
 
-            // 7-Day Trend Chart
             item {
                 Surface(
                     shape = RoundedCornerShape(22.dp),
@@ -179,7 +180,7 @@ fun AnalyticsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "نشاط الزيارات (آخر 7 أيام)",
+                                text = strings.analyticsTrendTitle,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -188,7 +189,7 @@ fun AnalyticsScreen(
                                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
                             ) {
                                 Text(
-                                    text = "${analytics.last7DaysVisits} زيارة",
+                                    text = "${analytics.last7DaysVisits} ${strings.visitsLabel}",
                                     fontFamily = JakartaFontFamily,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
@@ -202,7 +203,6 @@ fun AnalyticsScreen(
                 }
             }
 
-            // Platform Distribution Bar Chart
             item {
                 Surface(
                     shape = RoundedCornerShape(22.dp),
@@ -215,7 +215,7 @@ fun AnalyticsScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "توزيع الزيارات حسب المنصة",
+                            text = strings.analyticsDistributionTitle,
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -234,7 +234,7 @@ fun AnalyticsScreen(
                                     modifier = Modifier.size(34.dp)
                                 )
                                 Text(
-                                    text = "أضف منصاتك لبدء قياس الزيارات فوراً",
+                                    text = strings.analyticsDistributionEmpty,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center
@@ -242,7 +242,7 @@ fun AnalyticsScreen(
                             }
                         } else {
                             Text(
-                                text = "اضغط على أي عمود لعرض عدد الزيارات الدقيق",
+                                text = strings.analyticsDistributionHint,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -252,11 +252,10 @@ fun AnalyticsScreen(
                 }
             }
 
-            // Ranked breakdown
             if (analytics.rankedLinks.isNotEmpty()) {
                 item {
                     Text(
-                        text = "ترتيب أداء الروابط",
+                        text = strings.analyticsRankingTitle,
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.padding(top = 4.dp)
@@ -308,9 +307,9 @@ fun AnalyticsScreen(
                                     )
                                     Text(
                                         text = if (link.lastVisitedAt != null) {
-                                            "آخر زيارة: ${formatRelativeTime(link.lastVisitedAt)}"
+                                            "${strings.analyticsLastVisitPrefix}${formatRelativeTime(link.lastVisitedAt, languageCode)}"
                                         } else {
-                                            "لا توجد زيارات بعد"
+                                            strings.analyticsNoVisitsYet
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -349,7 +348,6 @@ fun AnalyticsScreen(
                 }
             }
 
-            // Recent activity feed
             if (analytics.recentEvents.isNotEmpty()) {
                 item {
                     Row(
@@ -364,7 +362,7 @@ fun AnalyticsScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "أحدث الزيارات المسجلة",
+                            text = strings.analyticsRecentTitle,
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onBackground
                         )
@@ -396,16 +394,16 @@ fun AnalyticsScreen(
                                         )
                                         Text(
                                             text = when (event.source) {
-                                                "share_copy" -> "نسخ الرابط"
-                                                "preview_tap" -> "معاينة داخل التطبيق"
-                                                else -> "زيارة من الرابط الموحد"
+                                                "share_copy" -> strings.analyticsSourceCopy
+                                                "preview_tap" -> strings.analyticsSourcePreview
+                                                else -> strings.analyticsSourceHub
                                             },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                     Text(
-                                        text = formatRelativeTime(event.visitedAt),
+                                        text = formatRelativeTime(event.visitedAt, languageCode),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.primary
                                     )
@@ -423,8 +421,8 @@ fun AnalyticsScreen(
     if (showResetDialog) {
         AlertDialog(
             onDismissRequest = { showResetDialog = false },
-            title = { Text("تصفير إحصائيات الزيارات") },
-            text = { Text("هل تريد إعادة تعيين عدادات الزيارات وسجل النشاط إلى الصفر؟ ستبقى جميع روابطك محفوظة كما هي.") },
+            title = { Text(strings.resetDialogTitle) },
+            text = { Text(strings.resetDialogBody) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -433,12 +431,12 @@ fun AnalyticsScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text(stringResource(R.string.confirm))
+                    Text(strings.confirm)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showResetDialog = false }) {
-                    Text(stringResource(R.string.cancel))
+                    Text(strings.cancel)
                 }
             }
         )
@@ -464,25 +462,19 @@ private fun KpiCard(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(accent.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(accent.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(18.dp)
+                )
             }
             Text(
                 text = value,

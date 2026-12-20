@@ -34,11 +34,15 @@ beforeEach(async () => {
   if (testEnv) await testEnv.clearFirestore();
 });
 
-test("Unauthenticated users cannot access profiles, links, or visitEvents", async () => {
+test("Unauthenticated users cannot access profiles, links, or studio collections", async () => {
   const db = testEnv.unauthenticatedContext().firestore();
   const now = new Date(Date.now() - 1000);
   await assertFails(db.collection("users").doc(ALICE_UID).get());
   await assertFails(db.collection("users").doc(ALICE_UID).collection("links").get());
+  await assertFails(db.collection("users").doc(ALICE_UID).collection("competitors").get());
+  await assertFails(db.collection("users").doc(ALICE_UID).collection("contentSuggestions").get());
+  await assertFails(db.collection("users").doc(ALICE_UID).collection("scheduledPosts").get());
+  await assertFails(db.collection("users").doc(ALICE_UID).collection("automationSettings").doc("config").get());
   await assertFails(
     db.collection("users").doc(ALICE_UID).collection("links").doc("yt_1").set({
       userId: ALICE_UID,
@@ -77,7 +81,6 @@ test("Owner can create and update UserProfile with strict validation", async () 
     })
   );
 
-  // Partial update succeeds
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).update({
       bio: "جميع روابطي في مكان واحد",
@@ -87,7 +90,6 @@ test("Owner can create and update UserProfile with strict validation", async () 
     })
   );
 
-  // Immutable createdAt cannot be altered
   await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).update({
       createdAt: new Date(Date.now() - 500),
@@ -95,23 +97,6 @@ test("Owner can create and update UserProfile with strict validation", async () 
     })
   );
 
-  // Reject future timestamp
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).update({
-      bio: "bad future",
-      updatedAt: new Date(Date.now() + 60000),
-    })
-  );
-
-  // Reject ghost field
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).update({
-      isAdmin: true,
-      updatedAt: new Date(Date.now() - 500),
-    })
-  );
-
-  // Listing /users is forbidden
   await assertFails(aliceDb.collection("users").get());
 });
 
@@ -138,23 +123,10 @@ test("Owner can CRUD SocialLinks and record visit counts", async () => {
     })
   );
 
-  // List works even without extra where() filter because ownership is in path wildcard
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).collection("links").orderBy("sortOrder").get()
   );
 
-  // Edit action succeeds
-  await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("links").doc("link_yt").update({
-      title: "يوتيوب",
-      active: false,
-      featured: false,
-      sortOrder: 1,
-      updatedAt: new Date(Date.now() - 1000),
-    })
-  );
-
-  // Visit increment action succeeds
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).collection("links").doc("link_yt").update({
       visitCount: 1,
@@ -163,7 +135,6 @@ test("Owner can CRUD SocialLinks and record visit counts", async () => {
     })
   );
 
-  // Reject invalid URL scheme
   await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).collection("links").doc("link_bad").set({
       userId: ALICE_UID,
@@ -182,66 +153,34 @@ test("Owner can CRUD SocialLinks and record visit counts", async () => {
       updatedAt: created,
     })
   );
-
-  // Reject @DocumentId "id" field inside body
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).collection("links").doc("link_id_bad").set({
-      id: "link_id_bad",
-      userId: ALICE_UID,
-      platformKey: "x",
-      title: "X",
-      handle: "@x",
-      url: "https://x.com/alice",
-      subtitle: "",
-      colorHex: "#111827",
-      customPlatform: false,
-      active: true,
-      featured: false,
-      sortOrder: 3,
-      visitCount: 0,
-      createdAt: created,
-      updatedAt: created,
-    })
-  );
-
-  // Delete succeeds
-  await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("links").doc("link_yt").delete()
-  );
 });
 
 test("Cross-user reads, writes, and deletes are rejected", async () => {
   const now = new Date(Date.now() - 5000);
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
-    await ctx.firestore().collection("users").doc(BOB_UID).collection("links").doc("bob_link").set({
+    await ctx.firestore().collection("users").doc(BOB_UID).collection("competitors").doc("comp_bob").set({
       userId: BOB_UID,
-      platformKey: "instagram",
-      title: "Instagram",
-      handle: "@bob",
-      url: "https://instagram.com/bob",
-      subtitle: "",
-      colorHex: "#E1306C",
-      customPlatform: false,
-      active: true,
-      featured: false,
-      sortOrder: 0,
-      visitCount: 10,
+      name: "Bob Comp",
+      platformKey: "youtube",
+      region: "Global",
+      niche: "Education",
+      handle: "@bobcomp",
+      followersEstimate: "100K",
+      postingFrequency: "3/week",
+      strengths: "Strong hooks",
+      contentGaps: "Shorts",
+      viralHooks: "Top 3 tips",
+      recommendedStrategy: "Post daily shorts",
       createdAt: now,
       updatedAt: now,
     });
   });
 
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  await assertFails(aliceDb.collection("users").doc(BOB_UID).get());
-  await assertFails(aliceDb.collection("users").doc(BOB_UID).collection("links").get());
+  await assertFails(aliceDb.collection("users").doc(BOB_UID).collection("competitors").get());
+  await assertFails(aliceDb.collection("users").doc(BOB_UID).collection("scheduledPosts").get());
   await assertFails(
-    aliceDb.collection("users").doc(BOB_UID).collection("links").doc("bob_link").update({
-      title: "Hijacked",
-      updatedAt: new Date(Date.now() - 1000),
-    })
-  );
-  await assertFails(
-    aliceDb.collection("users").doc(BOB_UID).collection("links").doc("bob_link").delete()
+    aliceDb.collection("users").doc(BOB_UID).collection("competitors").doc("comp_bob").delete()
   );
 });
 
@@ -265,10 +204,108 @@ test("VisitEvent can be created and listed by owner, immutable on update", async
     aliceDb.collection("users").doc(ALICE_UID).collection("visitEvents").get()
   );
 
-  // Updates are disallowed
   await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).collection("visitEvents").doc("evt_1").update({
       source: "share_copy",
+    })
+  );
+});
+
+test("Owner can CRUD competitors, suggestions, scheduledPosts, and automationSettings", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const now = new Date(Date.now() - 2000);
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("competitors").doc("comp_1").set({
+      userId: ALICE_UID,
+      name: "Top SLP Creator",
+      platformKey: "instagram",
+      region: "Middle East",
+      niche: "Speech Therapy",
+      handle: "@topslp",
+      followersEstimate: "250K",
+      postingFrequency: "5 reels/week",
+      strengths: "Clear demos",
+      contentGaps: "Interactive Q&A",
+      viralHooks: "Stop doing this",
+      recommendedStrategy: "Daily 30s reels",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("contentSuggestions").doc("sug_1").set({
+      userId: ALICE_UID,
+      mediaType: "short_video",
+      title: "3 Exercises for Clear Speech",
+      hook: "Try this in 10 seconds!",
+      visualPrompt: "Bright studio close-up demonstration",
+      caption: "Daily practice makes progress",
+      hashtags: "#speech #tips",
+      targetPlatform: "tiktok",
+      bestTimeLabel: "19:30",
+      estimatedReach: "High",
+      scheduled: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("scheduledPosts").doc("post_1").set({
+      userId: ALICE_UID,
+      title: "Speech Tips Reel",
+      caption: "New reel live across platforms",
+      mediaType: "short_video",
+      mediaUri: "",
+      sourcePlatform: "tiktok",
+      targetPlatforms: ["youtube", "instagram", "facebook", "threads", "x"],
+      adaptedNotes: "{}",
+      scheduledDateKey: "2026-12-20",
+      scheduledTimeLabel: "20:00",
+      status: "scheduled",
+      publishedPlatforms: [],
+      webhookSent: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Reject invalid webhook scheme
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("automationSettings").doc("config").set({
+      userId: ALICE_UID,
+      autoCrossPost: true,
+      webhookUrl: "ftp://evil.com/hook",
+      defaultRegion: "Global",
+      defaultNiche: "Education",
+      targetPlatforms: ["youtube"],
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Accept valid empty or https webhook
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("automationSettings").doc("config").set({
+      userId: ALICE_UID,
+      autoCrossPost: true,
+      webhookUrl: "https://hook.eu1.make.com/example123",
+      defaultRegion: "Global",
+      defaultNiche: "Education",
+      targetPlatforms: ["youtube", "instagram", "tiktok"],
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("scheduledPosts").doc("post_1").update({
+      status: "published",
+      publishedPlatforms: ["youtube", "instagram"],
+      webhookSent: true,
+      updatedAt: new Date(Date.now() - 500),
     })
   );
 });

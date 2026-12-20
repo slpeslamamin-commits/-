@@ -67,6 +67,9 @@ import com.example.data.SocialLink
 import com.example.data.UiState
 import com.example.data.UserProfile
 import com.example.data.parseHexColor
+import com.example.i18n.LocalAppStrings
+import com.example.ui.components.IntellectualPropertyFooterLine
+import com.example.ui.components.LanguageSelectorPill
 import com.example.ui.components.PlatformBadge
 import com.example.ui.theme.JakartaFontFamily
 
@@ -76,6 +79,8 @@ fun HubScreen(
     linksState: UiState<List<SocialLink>>,
     analytics: AnalyticsSummary,
     themeMode: String,
+    languageCode: String,
+    onOpenLanguagePicker: () -> Unit,
     onToggleTheme: () -> Unit,
     onCopyUnifiedLink: (UserProfile, List<SocialLink>) -> Unit,
     onShareUnifiedLink: (UserProfile, List<SocialLink>) -> Unit,
@@ -85,6 +90,7 @@ fun HubScreen(
     onAddCustom: () -> Unit,
     onNavigateToPlatforms: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val profile = (profileState as? UiState.Success)?.data
     val allLinks = (linksState as? UiState.Success)?.data.orEmpty()
     val activeLinks = allLinks.filter { it.active }.sortedWith(
@@ -103,7 +109,6 @@ fun HubScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Header bar with live sync pill & quick dark mode toggle
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -112,7 +117,8 @@ fun HubScreen(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.img_app_icon),
@@ -124,9 +130,11 @@ fun HubScreen(
                         )
                         Column {
                             Text(
-                                text = stringResource(R.string.app_name),
+                                text = strings.appName,
                                 style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onBackground
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -139,15 +147,23 @@ fun HubScreen(
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Text(
-                                    text = stringResource(R.string.sync_live),
+                                    text = strings.syncLive,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.tertiary
+                                    color = MaterialTheme.colorScheme.tertiary,
+                                    maxLines = 1
                                 )
                             }
                         }
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        LanguageSelectorPill(
+                            currentLanguageCode = languageCode,
+                            onClick = onOpenLanguagePicker
+                        )
                         Surface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surface,
@@ -159,7 +175,7 @@ fun HubScreen(
                             ) {
                                 Icon(
                                     imageVector = if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                                    contentDescription = "تبديل الوضع الداكن",
+                                    contentDescription = strings.accountThemeTitle,
                                     tint = MaterialTheme.colorScheme.onSurface
                                 )
                             }
@@ -168,7 +184,6 @@ fun HubScreen(
                 }
             }
 
-            // Hero Unified Link Card
             item {
                 if (profileState is UiState.Loading) {
                     Surface(
@@ -184,9 +199,9 @@ fun HubScreen(
                     }
                 } else {
                     val safeProfile = profile ?: UserProfile(
-                        displayName = "حساب رابطي",
+                        displayName = strings.appName,
                         hubHandle = "my_hub",
-                        bio = "جميع روابطك الرسمية في مكان واحد"
+                        bio = strings.defaultBio
                     )
                     Surface(
                         shape = RoundedCornerShape(26.dp),
@@ -196,7 +211,6 @@ fun HubScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column {
-                            // Top Banner
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -220,7 +234,6 @@ fun HubScreen(
                                             )
                                         )
                                 )
-                                // Avatar
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
@@ -277,7 +290,6 @@ fun HubScreen(
                                     textAlign = TextAlign.Center
                                 )
 
-                                // Unified link handle chip
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Surface(
                                     shape = RoundedCornerShape(100.dp),
@@ -301,7 +313,7 @@ fun HubScreen(
                                             )
                                             Icon(
                                                 imageVector = Icons.Rounded.ContentCopy,
-                                                contentDescription = stringResource(R.string.cd_copy_link),
+                                                contentDescription = strings.copy,
                                                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                                 modifier = Modifier.size(14.dp)
                                             )
@@ -323,7 +335,6 @@ fun HubScreen(
 
                                 Spacer(modifier = Modifier.height(14.dp))
 
-                                // Action buttons
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -343,7 +354,7 @@ fun HubScreen(
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = "نسخ الموحد",
+                                            text = strings.copyUnified,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -367,7 +378,7 @@ fun HubScreen(
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = stringResource(R.string.share_unified_link),
+                                            text = strings.shareAll,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -381,26 +392,25 @@ fun HubScreen(
                 }
             }
 
-            // Compact live metrics strip
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     HubMetricPill(
-                        label = stringResource(R.string.stat_total_visits),
+                        label = strings.statTotalVisits,
                         value = analytics.totalVisits.toString(),
                         accent = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.weight(1f)
                     )
                     HubMetricPill(
-                        label = stringResource(R.string.stat_active_links),
+                        label = strings.statActiveLinks,
                         value = "${analytics.activeCount}/${analytics.totalCount}",
                         accent = MaterialTheme.colorScheme.tertiary,
                         modifier = Modifier.weight(1f)
                     )
                     HubMetricPill(
-                        label = "آخر 7 أيام",
+                        label = strings.statLast7Days,
                         value = analytics.last7DaysVisits.toString(),
                         accent = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier.weight(1f)
@@ -408,7 +418,6 @@ fun HubScreen(
                 }
             }
 
-            // Section header
             item {
                 Row(
                     modifier = Modifier
@@ -417,18 +426,19 @@ fun HubScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "معاينة الرابط الموحد",
+                            text = strings.hubPreviewTitle,
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
-                            text = "اضغط على أي منصة لفتحها وتسجيل زيارة فورية",
+                            text = strings.hubPreviewSubtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    Spacer(modifier = Modifier.width(8.dp))
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
@@ -448,7 +458,7 @@ fun HubScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = "إضافة",
+                                text = strings.add,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -458,7 +468,6 @@ fun HubScreen(
                 }
             }
 
-            // Active links list or quick-add starter grid
             if (linksState is UiState.Loading) {
                 item {
                     Box(
@@ -483,21 +492,20 @@ fun HubScreen(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = "ابدأ بربط منصاتك الأساسية بضغطة واحدة",
+                                text = strings.hubEmptyTitle,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 textAlign = TextAlign.Center
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = "اختر المنصة وأضف رابط حسابك لتظهر فوراً داخل رابطك الموحد.",
+                                text = strings.hubEmptySubtitle,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
                             )
                             Spacer(modifier = Modifier.height(16.dp))
 
-                            // 2-column quick add grid for the 6 requested social platforms
                             val rows = PlatformCatalog.corePresets.chunked(2)
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 rows.forEach { pair ->
@@ -508,6 +516,7 @@ fun HubScreen(
                                         pair.forEach { preset ->
                                             QuickAddPresetTile(
                                                 preset = preset,
+                                                languageCode = languageCode,
                                                 onClick = { onQuickAddPreset(preset) },
                                                 modifier = Modifier.weight(1f)
                                             )
@@ -527,7 +536,7 @@ fun HubScreen(
                             ) {
                                 Icon(Icons.Rounded.Add, contentDescription = null)
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("إضافة أي منصة عرض أخرى")
+                                Text(strings.hubAddCustomEmpty)
                             }
                         }
                     }
@@ -536,12 +545,12 @@ fun HubScreen(
                 items(activeLinks, key = { it.id }) { link ->
                     HubLinkButtonCard(
                         link = link,
+                        visitsLabel = strings.visitsLabel,
                         onOpen = { onOpenLink(link) },
                         onCopy = { onCopySingleLink(link) }
                     )
                 }
 
-                // Quick add missing core platforms banner
                 val existingKeys = allLinks.map { it.platformKey.lowercase() }.toSet()
                 val missingCore = PlatformCatalog.corePresets.filter { it.key !in existingKeys }
                 if (missingCore.isNotEmpty()) {
@@ -562,12 +571,12 @@ fun HubScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "أضف باقي المنصات الأساسية",
+                                        text = strings.hubAddMissingCore,
                                         style = MaterialTheme.typography.titleSmall,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = "إدارة الكل",
+                                        text = strings.manageAll,
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier
@@ -601,7 +610,10 @@ fun HubScreen(
                 }
             }
 
-            item { Spacer(modifier = Modifier.height(16.dp)) }
+            item {
+                IntellectualPropertyFooterLine()
+                Spacer(modifier = Modifier.height(12.dp))
+            }
         }
     }
 }
@@ -646,9 +658,11 @@ private fun HubMetricPill(
 @Composable
 private fun QuickAddPresetTile(
     preset: PlatformPreset,
+    languageCode: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isArabic = languageCode == "ar"
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -669,14 +683,14 @@ private fun QuickAddPresetTile(
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = preset.arabicName,
+                    text = if (isArabic) preset.arabicName else preset.englishName,
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = preset.englishName,
+                    text = if (isArabic) preset.englishName else preset.arabicName,
                     fontFamily = JakartaFontFamily,
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -690,6 +704,7 @@ private fun QuickAddPresetTile(
 @Composable
 private fun HubLinkButtonCard(
     link: SocialLink,
+    visitsLabel: String,
     onOpen: () -> Unit,
     onCopy: () -> Unit
 ) {
@@ -734,7 +749,7 @@ private fun HubLinkButtonCard(
                     if (link.featured) {
                         Icon(
                             imageVector = Icons.Rounded.PushPin,
-                            contentDescription = "مثبت",
+                            contentDescription = null,
                             tint = accent,
                             modifier = Modifier.size(14.dp)
                         )
@@ -742,7 +757,7 @@ private fun HubLinkButtonCard(
                 }
                 val sub = link.subtitle.ifBlank { link.handle.ifBlank { link.url } }
                 CompositionLocalProvider(
-                    LocalLayoutDirection provides if (sub.startsWith("@") || sub.startsWith("http")) LayoutDirection.Ltr else LayoutDirection.Rtl
+                    LocalLayoutDirection provides if (sub.startsWith("@") || sub.startsWith("http")) LayoutDirection.Ltr else LocalLayoutDirection.current
                 ) {
                     Text(
                         text = sub,
@@ -764,7 +779,7 @@ private fun HubLinkButtonCard(
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
-                        text = "${link.visitCount} زيارة",
+                        text = "${link.visitCount} $visitsLabel",
                         fontFamily = JakartaFontFamily,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,

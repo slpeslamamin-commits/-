@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.DailyVisitBucket
 import com.example.data.SocialLink
 import com.example.data.parseHexColor
+import com.example.i18n.LocalAppStrings
 import com.example.ui.theme.JakartaFontFamily
 
 @Composable
@@ -74,7 +75,7 @@ fun PlatformDistributionChart(
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                     Text(
-                        text = "${selectedLink.visitCount} زيارة",
+                        text = "${selectedLink.visitCount} ${LocalAppStrings.current.visitsLabel}",
                         fontFamily = JakartaFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,

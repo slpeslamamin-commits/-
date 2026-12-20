@@ -342,9 +342,14 @@ fun currentDayKey(): String {
     return sdf.format(Date())
 }
 
-fun buildLast7DaysBuckets(events: List<VisitEvent>): List<DailyVisitBucket> {
+fun buildLast7DaysBuckets(
+    events: List<VisitEvent>,
+    languageCode: String = "ar"
+): List<DailyVisitBucket> {
+    val locale = Locale.forLanguageTag(languageCode)
     val keyFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-    val labelFmt = SimpleDateFormat("EEE", Locale("ar"))
+    val labelFmt = SimpleDateFormat("EEE", locale)
+    val todayLabel = if (languageCode == "ar") "اليوم" else "Today"
     val countsByDay = events.groupingBy { it.dayKey }.eachCount()
     val cal = Calendar.getInstance()
     val result = mutableListOf<DailyVisitBucket>()
@@ -352,7 +357,7 @@ fun buildLast7DaysBuckets(events: List<VisitEvent>): List<DailyVisitBucket> {
         val c = cal.clone() as Calendar
         c.add(Calendar.DAY_OF_YEAR, -daysAgo)
         val key = keyFmt.format(c.time)
-        val label = if (daysAgo == 0) "اليوم" else labelFmt.format(c.time)
+        val label = if (daysAgo == 0) todayLabel else labelFmt.format(c.time)
         result.add(
             DailyVisitBucket(
                 dayKey = key,
@@ -364,18 +369,19 @@ fun buildLast7DaysBuckets(events: List<VisitEvent>): List<DailyVisitBucket> {
     return result
 }
 
-fun formatRelativeTime(timestamp: Timestamp?): String {
-    if (timestamp == null) return "الآن"
+fun formatRelativeTime(timestamp: Timestamp?, languageCode: String = "ar"): String {
+    val isArabic = languageCode == "ar"
+    if (timestamp == null) return if (isArabic) "الآن" else "Now"
     val diffMs = (System.currentTimeMillis() - timestamp.toDate().time).coerceAtLeast(0L)
     val minutes = diffMs / 60_000L
     val hours = minutes / 60L
     val days = hours / 24L
     return when {
-        minutes < 1 -> "الآن"
-        minutes < 60 -> "منذ $minutes د"
-        hours < 24 -> "منذ $hours س"
-        days < 7 -> "منذ $days ي"
-        else -> SimpleDateFormat("d MMM", Locale("ar")).format(timestamp.toDate())
+        minutes < 1 -> if (isArabic) "الآن" else "Now"
+        minutes < 60 -> if (isArabic) "منذ $minutes د" else "${minutes}m ago"
+        hours < 24 -> if (isArabic) "منذ $hours س" else "${hours}h ago"
+        days < 7 -> if (isArabic) "منذ $days ي" else "${days}d ago"
+        else -> SimpleDateFormat("d MMM", Locale.forLanguageTag(languageCode)).format(timestamp.toDate())
     }
 }
 

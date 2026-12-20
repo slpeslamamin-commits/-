@@ -67,6 +67,7 @@ import com.example.data.PlatformPreset
 import com.example.data.SocialLink
 import com.example.data.UiState
 import com.example.data.parseHexColor
+import com.example.i18n.LocalAppStrings
 import com.example.ui.components.PlatformBadge
 import com.example.ui.theme.JakartaFontFamily
 
@@ -88,6 +89,8 @@ fun PlatformsScreen(
     onOpenLink: (SocialLink) -> Unit,
     onCopyLink: (SocialLink) -> Unit
 ) {
+    val strings = LocalAppStrings.current
+    val isArabic = strings.languageCode == "ar"
     var pendingDelete by remember { mutableStateOf<SocialLink?>(null) }
 
     Box(
@@ -104,24 +107,23 @@ fun PlatformsScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = "إدارة والتحكم بالمنصات",
+                        text = strings.platformsTitle,
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "تحكم كامل بالإظهار، الترتيب، التثبيت، وإضافة أي منصة جديدة",
+                        text = strings.platformsSubtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
-            // Search
             item {
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = onSearchChange,
-                    placeholder = { Text("ابحث عن منصة أو رابط...") },
+                    placeholder = { Text(strings.platformsSearchHint) },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     singleLine = true,
                     shape = RoundedCornerShape(18.dp),
@@ -131,21 +133,19 @@ fun PlatformsScreen(
                 )
             }
 
-            // Filter Chips
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(LinkFilter.entries) { filter ->
                         FilterChip(
                             selected = selectedFilter == filter,
                             onClick = { onFilterChange(filter) },
-                            label = { Text(filter.label) },
+                            label = { Text(strings.filterLabel(filter)) },
                             modifier = Modifier.testTag("filter_chip_${filter.name.lowercase()}")
                         )
                     }
                 }
             }
 
-            // Quick preset bar to add core + extra display platforms
             item {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
@@ -158,7 +158,7 @@ fun PlatformsScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "إضافة سريعة لمنصة عرض",
+                            text = strings.platformsQuickAdd,
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -182,7 +182,7 @@ fun PlatformsScreen(
                                             size = 26.dp
                                         )
                                         Text(
-                                            text = preset.arabicName,
+                                            text = if (isArabic) preset.arabicName else preset.englishName,
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
@@ -194,7 +194,6 @@ fun PlatformsScreen(
                 }
             }
 
-            // Links list
             if (linksState is UiState.Loading) {
                 item {
                     Box(
@@ -226,12 +225,12 @@ fun PlatformsScreen(
                                 modifier = Modifier.size(44.dp)
                             )
                             Text(
-                                text = "لا توجد منصات مطابقة",
+                                text = strings.platformsEmptyTitle,
                                 style = MaterialTheme.typography.titleMedium,
                                 textAlign = TextAlign.Center
                             )
                             Text(
-                                text = "أضف منصاتك مثل يوتيوب، فيسبوك، ثريدس، إكس، إنستغرام، تيك توك أو أي رابط آخر.",
+                                text = strings.platformsEmptySubtitle,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
@@ -243,7 +242,7 @@ fun PlatformsScreen(
                             ) {
                                 Icon(Icons.Rounded.Add, contentDescription = null)
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.add_platform))
+                                Text(strings.addPlatform)
                             }
                         }
                     }
@@ -272,8 +271,8 @@ fun PlatformsScreen(
     if (linkToDelete != null) {
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("حذف المنصة") },
-            text = { Text("هل أنت متأكد من حذف «${linkToDelete.title}» من رابطك الموحد؟ سيتم حذفها فوراً من جميع الأجهزة.") },
+            title = { Text(strings.deleteDialogTitle) },
+            text = { Text("${strings.deleteDialogBodyPrefix}${linkToDelete.title}${strings.deleteDialogBodySuffix}") },
             confirmButton = {
                 Button(
                     onClick = {
@@ -282,12 +281,12 @@ fun PlatformsScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text(stringResource(R.string.delete))
+                    Text(strings.delete)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingDelete = null }) {
-                    Text(stringResource(R.string.cancel))
+                    Text(strings.cancel)
                 }
             }
         )
@@ -308,6 +307,7 @@ private fun PlatformControlCard(
     onOpen: () -> Unit,
     onCopy: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val accent = parseHexColor(link.colorHex)
     Surface(
         shape = RoundedCornerShape(22.dp),
@@ -349,7 +349,7 @@ private fun PlatformControlCard(
                                 color = MaterialTheme.colorScheme.secondaryContainer
                             ) {
                                 Text(
-                                    text = "مخصصة",
+                                    text = strings.platformCustomBadge,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -389,14 +389,14 @@ private fun PlatformControlCard(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "${link.visitCount} زيارة",
+                        text = "${link.visitCount} ${strings.visitsLabel}",
                         fontFamily = JakartaFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
                         color = accent
                     )
                     Text(
-                        text = if (link.active) "• ظاهر" else "• مخفي",
+                        text = if (link.active) strings.platformVisible else strings.platformHidden,
                         style = MaterialTheme.typography.labelSmall,
                         color = if (link.active) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -411,11 +411,10 @@ private fun PlatformControlCard(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("نسخ", style = MaterialTheme.typography.labelMedium)
+                    Text(strings.copy, style = MaterialTheme.typography.labelMedium)
                 }
             }
 
-            // Evenly spaced control toolbar (6 x 48dp = 288dp, fits cleanly on compact phones)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

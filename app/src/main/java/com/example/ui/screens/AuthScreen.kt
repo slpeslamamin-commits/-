@@ -63,14 +63,20 @@ import com.example.R
 import com.example.auth.attemptAutoSignIn
 import com.example.auth.onGoogleSignInClicked
 import com.example.data.PlatformCatalog
+import com.example.i18n.LocalAppStrings
+import com.example.ui.components.IntellectualPropertyCard
+import com.example.ui.components.LanguageSelectorPill
 import com.example.ui.components.PlatformBadge
 
 @Composable
 fun AuthScreen(
     themeMode: String,
+    languageCode: String,
+    onOpenLanguagePicker: () -> Unit,
     onToggleTheme: (String) -> Unit,
     onAuthSuccess: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
@@ -93,7 +99,6 @@ fun AuthScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Hero background image at the top blending softly into theme background
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -129,11 +134,16 @@ fun AuthScreen(
                 .padding(horizontal = 24.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Top theme toggle
+            // Top bar with Language selector pill + Theme toggle
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                LanguageSelectorPill(
+                    currentLanguageCode = languageCode,
+                    onClick = onOpenLanguagePicker
+                )
                 Surface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
@@ -146,14 +156,14 @@ fun AuthScreen(
                     ) {
                         Icon(
                             imageVector = if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                            contentDescription = "تبديل المظهر",
+                            contentDescription = strings.accountThemeTitle,
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(52.dp))
+            Spacer(modifier = Modifier.height(48.dp))
 
             Column(
                 modifier = Modifier.widthIn(max = 460.dp),
@@ -175,14 +185,14 @@ fun AuthScreen(
                 Spacer(modifier = Modifier.height(20.dp))
 
                 Text(
-                    text = stringResource(R.string.auth_title),
+                    text = strings.authTitle,
                     style = MaterialTheme.typography.headlineLarge,
                     color = MaterialTheme.colorScheme.onBackground,
                     textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = stringResource(R.string.auth_subtitle),
+                    text = strings.authSubtitle,
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -190,7 +200,6 @@ fun AuthScreen(
 
                 Spacer(modifier = Modifier.height(24.dp))
 
-                // Core platforms showcase row
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -206,7 +215,6 @@ fun AuthScreen(
 
                 Spacer(modifier = Modifier.height(28.dp))
 
-                // Feature cards
                 Surface(
                     shape = RoundedCornerShape(22.dp),
                     color = MaterialTheme.colorScheme.surface,
@@ -219,17 +227,17 @@ fun AuthScreen(
                     ) {
                         AuthFeatureRow(
                             icon = Icons.Rounded.Hub,
-                            title = stringResource(R.string.auth_feature_platforms),
+                            title = strings.authFeaturePlatforms,
                             tint = MaterialTheme.colorScheme.primary
                         )
                         AuthFeatureRow(
                             icon = Icons.Rounded.Analytics,
-                            title = stringResource(R.string.auth_feature_analytics),
+                            title = strings.authFeatureAnalytics,
                             tint = MaterialTheme.colorScheme.secondary
                         )
                         AuthFeatureRow(
                             icon = Icons.Rounded.CloudSync,
-                            title = stringResource(R.string.auth_feature_sync),
+                            title = strings.authFeatureSync,
                             tint = MaterialTheme.colorScheme.tertiary
                         )
                     }
@@ -310,7 +318,7 @@ fun AuthScreen(
                         }
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
-                            text = stringResource(R.string.auth_google_button),
+                            text = strings.authGoogleButton,
                             style = MaterialTheme.typography.titleMedium
                         )
                     }
@@ -330,11 +338,15 @@ fun AuthScreen(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = stringResource(R.string.auth_privacy_note),
+                        text = strings.authPrivacyNote,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+
+                Spacer(modifier = Modifier.height(22.dp))
+
+                IntellectualPropertyCard()
 
                 Spacer(modifier = Modifier.height(24.dp))
             }
