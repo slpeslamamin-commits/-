@@ -137,6 +137,38 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "autoCrossPost", "webhookUrl", "defaultRegion", "defaultNiche", "targetPlatforms", "createdAt", "updatedAt"]
+    },
+    "SubscriptionStatus": {
+      "title": "Subscription Status",
+      "description": "Protected server-enforced subscription status. Writable only by the app owner (slpeslamamin@gmail.com).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "planTier": { "type": "string", "enum": ["owner_free", "weekly", "monthly", "yearly"] },
+        "priceUsd": { "type": "integer" },
+        "activatedAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "activatedByEmail": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "planTier", "priceUsd", "activatedAt", "expiresAt", "activatedByEmail", "updatedAt"]
+    },
+    "SubscriptionRequest": {
+      "title": "Subscription Request",
+      "description": "Upgrade request submitted by a user selecting weekly ($5), monthly ($15), or yearly ($120) plan.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "requestedPlan": { "type": "string", "enum": ["weekly", "monthly", "yearly"] },
+        "priceUsd": { "type": "integer" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "displayName", "requestedPlan", "priceUsd", "status", "note", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -167,6 +199,14 @@
     "/users/{userId}/automationSettings/{configId}": {
       "schema": { "$ref": "#/entities/AutomationConfig" },
       "description": "Cross-posting automation preferences and optional webhook endpoint."
+    },
+    "/users/{userId}/subscription/{statusId}": {
+      "schema": { "$ref": "#/entities/SubscriptionStatus" },
+      "description": "Protected subscription grant writable only by the app owner."
+    },
+    "/subscriptionRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/SubscriptionRequest" },
+      "description": "Pending and processed upgrade requests from non-owner accounts."
     }
   }
 }

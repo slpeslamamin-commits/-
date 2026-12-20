@@ -8,11 +8,13 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -68,9 +70,11 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.ai.GrowthAiService
 import com.example.ai.configureAppCheck
 import com.example.auth.signOut
+import com.example.data.AccessState
 import com.example.data.GrowthRepository
 import com.example.data.LinkHubRepository
 import com.example.data.SocialLink
+import com.example.data.SubscriptionRepository
 import com.example.data.ThemePreferences
 import com.example.data.UiState
 import com.example.data.UserProfile
@@ -80,12 +84,15 @@ import com.example.i18n.LocalAppStrings
 import com.example.i18n.stringsForLanguage
 import com.example.ui.GrowthViewModel
 import com.example.ui.LinkHubViewModel
+import com.example.ui.SubscriptionViewModel
 import com.example.ui.components.LanguagePickerSheet
+import com.example.ui.components.TrialCountdownBanner
 import com.example.ui.screens.AccountScreen
 import com.example.ui.screens.AddEditLinkSheet
 import com.example.ui.screens.AnalyticsScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.HubScreen
+import com.example.ui.screens.PaywallScreen
 import com.example.ui.screens.PlatformsScreen
 import com.example.ui.screens.StudioScreen
 import com.example.ui.theme.LinkHubTheme
@@ -254,6 +261,24 @@ private fun AuthenticatedHubShell(
         }
     )
 
+    val subscriptionViewModel: SubscriptionViewModel = viewModel(
+        key = "sub_$currentUserId",
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY]) {
+                    "APPLICATION_KEY missing from CreationExtras"
+                }
+                val databaseId = app.getString(R.string.firestore_database_id)
+                val db = FirebaseFirestore.getInstance(databaseId)
+                SubscriptionViewModel(
+                    repository = SubscriptionRepository(db),
+                    currentUserId = currentUserId,
+                    currentUserEmail = userEmail
+                )
+            }
+        }
+    )
+
     val profileState by viewModel.profileState.collectAsStateWithLifecycle()
     val linksState by viewModel.linksState.collectAsStateWithLifecycle()
     val filteredLinks by viewModel.filteredLinks.collectAsStateWithLifecycle()
@@ -262,6 +287,12 @@ private fun AuthenticatedHubShell(
     val selectedFilter by viewModel.selectedFilter.collectAsStateWithLifecycle()
     val editorSheet by viewModel.editorSheet.collectAsStateWithLifecycle()
     val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
+
+    val accessState by subscriptionViewModel.accessState.collectAsStateWithLifecycle()
+    val ownRequests by subscriptionViewModel.ownRequests.collectAsStateWithLifecycle()
+    val ownerRequests by subscriptionViewModel.allRequestsForOwner.collectAsStateWithLifecycle()
+    val isSubmittingUpgrade by subscriptionViewModel.isSubmitting.collectAsStateWithLifecycle()
+    var showUpgradeModal by rememberSaveable { mutableStateOf(false) }
 
     val competitorsState by growthViewModel.competitorsState.collectAsStateWithLifecycle()
     val suggestionsState by growthViewModel.suggestionsState.collectAsStateWithLifecycle()
@@ -279,6 +310,9 @@ private fun AuthenticatedHubShell(
     var selectedRoute by rememberSaveable { mutableStateOf(HubDestination.HUB.route) }
     val currentDest = HubDestination.entries.firstOrNull { it.route == selectedRoute } ?: HubDestination.HUB
 
+    LaunchedEffect(profileState) {
+        subscriptionViewModel.syncProfile(profileState)
+    }
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { message ->
             snackbarHostState.showSnackbar(message)
@@ -288,6 +322,47 @@ private fun AuthenticatedHubShell(
         growthViewModel.messages.collect { message ->
             snackbarHostState.showSnackbar(message)
         }
+    }
+    LaunchedEffect(subscriptionViewModel) {
+        subscriptionViewModel.messages.collect { message ->
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    // Hard paywall gate once 3-day free trial expires (non-owner emails without active subscription)
+    if (accessState is AccessState.TrialExpired) {
+        val profileName = (profileState as? UiState.Success)?.data?.displayName.orEmpty()
+        PaywallScreen(
+            userEmail = userEmail,
+            languageCode = languageCode,
+            isExpired = true,
+            isSubmitting = isSubmittingUpgrade,
+            ownRequests = ownRequests,
+            onSubmitRequest = { plan, note ->
+                subscriptionViewModel.submitUpgradeRequest(plan, profileName, note, languageCode)
+            },
+            onSignOut = { signOut(credentialManager = credentialManager, scope = scope) },
+            onDismiss = null
+        )
+        return
+    }
+
+    if (showUpgradeModal) {
+        BackHandler { showUpgradeModal = false }
+        val profileName = (profileState as? UiState.Success)?.data?.displayName.orEmpty()
+        PaywallScreen(
+            userEmail = userEmail,
+            languageCode = languageCode,
+            isExpired = false,
+            isSubmitting = isSubmittingUpgrade,
+            ownRequests = ownRequests,
+            onSubmitRequest = { plan, note ->
+                subscriptionViewModel.submitUpgradeRequest(plan, profileName, note, languageCode)
+            },
+            onSignOut = { signOut(credentialManager = credentialManager, scope = scope) },
+            onDismiss = { showUpgradeModal = false }
+        )
+        return
     }
 
     fun copyToClipboard(label: String, text: String, successMsg: String) {
@@ -409,11 +484,20 @@ private fun AuthenticatedHubShell(
                     }
                 }
             ) { innerPadding ->
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
                 ) {
+                    val trial = accessState as? AccessState.TrialActive
+                    if (trial != null) {
+                        TrialCountdownBanner(
+                            remainingHours = trial.remainingHours,
+                            languageCode = languageCode,
+                            onUpgradeClick = { showUpgradeModal = true }
+                        )
+                    }
+                    Box(modifier = Modifier.weight(1f).fillMaxSize()) {
                     Crossfade(targetState = currentDest, label = "tab_crossfade") { dest ->
                         when (dest) {
                             HubDestination.HUB -> HubScreen(
@@ -570,9 +654,18 @@ private fun AuthenticatedHubShell(
                             HubDestination.ACCOUNT -> AccountScreen(
                                 userEmail = userEmail,
                                 profileState = profileState,
+                                accessState = accessState,
+                                ownerRequests = ownerRequests,
                                 themeMode = effectiveTheme,
                                 languageCode = languageCode,
                                 isSaving = isSaving,
+                                onOpenUpgrade = { showUpgradeModal = true },
+                                onApproveRequest = { req ->
+                                    subscriptionViewModel.approveRequest(req, languageCode)
+                                },
+                                onRejectRequest = { req ->
+                                    subscriptionViewModel.rejectRequest(req, languageCode)
+                                },
                                 onOpenLanguagePicker = onOpenLanguagePicker,
                                 onSaveProfile = viewModel::updateProfile,
                                 onThemeModeChange = viewModel::updateThemeMode,
@@ -581,6 +674,7 @@ private fun AuthenticatedHubShell(
                                 }
                             )
                         }
+                    }
                     }
                 }
             }

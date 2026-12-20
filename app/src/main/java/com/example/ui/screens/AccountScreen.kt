@@ -63,21 +63,30 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.AccessState
+import com.example.data.SubscriptionRequest
 import com.example.data.UiState
 import com.example.data.UserProfile
 import com.example.data.formatRelativeTime
 import com.example.i18n.AppLanguages
 import com.example.i18n.LocalAppStrings
 import com.example.ui.components.IntellectualPropertyCard
+import com.example.ui.components.OwnerRequestsPanel
+import com.example.ui.components.SubscriptionStatusCard
 import com.example.ui.theme.JakartaFontFamily
 
 @Composable
 fun AccountScreen(
     userEmail: String,
     profileState: UiState<UserProfile?>,
+    accessState: AccessState,
+    ownerRequests: List<SubscriptionRequest>,
     themeMode: String,
     languageCode: String,
     isSaving: Boolean,
+    onOpenUpgrade: () -> Unit,
+    onApproveRequest: (SubscriptionRequest) -> Unit,
+    onRejectRequest: (SubscriptionRequest) -> Unit,
     onOpenLanguagePicker: () -> Unit,
     onSaveProfile: (displayName: String, hubHandle: String, bio: String) -> Unit,
     onThemeModeChange: (String) -> Unit,
@@ -217,6 +226,27 @@ fun AccountScreen(
                             }
                         }
                     }
+                }
+            }
+
+            // Subscription / Owner Free Status Card
+            item {
+                SubscriptionStatusCard(
+                    accessState = accessState,
+                    languageCode = languageCode,
+                    onOpenUpgrade = onOpenUpgrade
+                )
+            }
+
+            // Owner-only Upgrade Requests Approval Panel (slpeslamamin@gmail.com)
+            if (accessState is AccessState.OwnerFree) {
+                item {
+                    OwnerRequestsPanel(
+                        requests = ownerRequests,
+                        languageCode = languageCode,
+                        onApprove = onApproveRequest,
+                        onReject = onRejectRequest
+                    )
                 }
             }
 
