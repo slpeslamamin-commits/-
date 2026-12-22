@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.DarkMode
@@ -37,12 +37,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,16 +54,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
+import coil.compose.AsyncImage
 import com.example.R
+import kotlinx.coroutines.delay
 import com.example.auth.attemptAutoSignIn
+import com.example.auth.getLastSignedInEmail
 import com.example.auth.onGoogleSignInClicked
 import com.example.data.PlatformCatalog
 import com.example.i18n.LocalAppStrings
@@ -80,18 +88,55 @@ fun AuthScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
+    val lastSignedInEmail = remember(context) { getLastSignedInEmail(context) }
 
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var autoPickerLaunched by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
-        attemptAutoSignIn(
+    fun launchGoogleSignIn() {
+        errorMessage = null
+        isLoading = true
+        onGoogleSignInClicked(
             context = context,
             credentialManager = credentialManager,
-            onAuthSuccess = onAuthSuccess,
-            onUnauthenticated = {},
-            scope = scope
+            onAuthSuccess = {
+                isLoading = false
+                onAuthSuccess()
+            },
+            onAuthError = { msg ->
+                isLoading = false
+                errorMessage = msg
+            },
+            scope = scope,
+            onAuthCancelled = {
+                isLoading = false
+            }
         )
+    }
+
+    LaunchedEffect(Unit) {
+        if (!autoPickerLaunched) {
+            autoPickerLaunched = true
+            // Wait for the Activity window to draw & sync its initial SurfaceSyncGroup frame
+            // before opening the Credential Manager system overlay sheet.
+            withFrameNanos { }
+            delay(450L)
+            isLoading = true
+            attemptAutoSignIn(
+                context = context,
+                credentialManager = credentialManager,
+                onAuthSuccess = {
+                    isLoading = false
+                    onAuthSuccess()
+                },
+                onUnauthenticated = {
+                    isLoading = false
+                },
+                scope = scope,
+                showAllDeviceAccountsIfNoneAuthorized = true
+            )
+        }
     }
 
     Box(
@@ -104,8 +149,8 @@ fun AuthScreen(
                 .fillMaxWidth()
                 .height(270.dp)
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.img_hub_banner),
+            AsyncImage(
+                model = R.drawable.img_hub_banner,
                 contentDescription = stringResource(R.string.cd_profile_banner),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
@@ -174,8 +219,8 @@ fun AuthScreen(
                     shadowElevation = 10.dp,
                     border = BorderStroke(2.dp, MaterialTheme.colorScheme.surface)
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_app_icon),
+                    AsyncImage(
+                        model = R.drawable.img_app_icon,
                         contentDescription = stringResource(R.string.cd_app_logo),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.size(88.dp)
@@ -263,27 +308,49 @@ fun AuthScreen(
                     }
                 }
 
-                Button(
-                    onClick = {
-                        errorMessage = null
-                        isLoading = true
-                        onGoogleSignInClicked(
-                            context = context,
-                            credentialManager = credentialManager,
-                            onAuthSuccess = {
-                                isLoading = false
-                                onAuthSuccess()
-                            },
-                            onAuthError = { msg ->
-                                isLoading = false
-                                errorMessage = msg
-                            },
-                            scope = scope,
-                            onAuthCancelled = {
-                                isLoading = false
+                if (!lastSignedInEmail.isNullOrBlank()) {
+                    Surface(
+                        onClick = { if (!isLoading) launchGoogleSignIn() },
+                        shape = RoundedCornerShape(100.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .padding(bottom = 12.dp)
+                            .testTag("last_signed_in_hint")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AccountCircle,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = if (languageCode.lowercase() == "ar") "آخر حساب مسجّل:" else "Last account:",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                maxLines = 1
+                            )
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Text(
+                                    text = lastSignedInEmail,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
-                        )
-                    },
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = { launchGoogleSignIn() },
                     enabled = !isLoading,
                     shape = RoundedCornerShape(18.dp),
                     colors = ButtonDefaults.buttonColors(
@@ -324,7 +391,20 @@ fun AuthScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = if (languageCode.lowercase() == "ar") {
+                        "اختر إيميلك مباشرة من حسابات Google المحفوظة على جهازك بدون كتابة كلمة مرور"
+                    } else {
+                        "Pick your email directly from the Google accounts saved on your device"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

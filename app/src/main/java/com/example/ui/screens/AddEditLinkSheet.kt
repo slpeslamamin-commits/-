@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
@@ -19,10 +20,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -38,17 +42,25 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,6 +72,9 @@ import com.example.data.normalizeLinkUrl
 import com.example.data.parseHexColor
 import com.example.i18n.LocalAppStrings
 import com.example.ui.components.PlatformBadge
+import com.example.ui.components.externalKeyboardSheetShortcuts
+import com.example.ui.components.hardwareKeyboardSupport
+import com.example.ui.components.rememberRequestFocusInteractionSource
 import com.example.ui.theme.JakartaFontFamily
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -84,6 +99,16 @@ fun AddEditLinkSheet(
     val strings = LocalAppStrings.current
     val isArabic = strings.languageCode == "ar"
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val titleFocusRequester = remember { FocusRequester() }
+    val handleFocusRequester = remember { FocusRequester() }
+    val urlFocusRequester = remember { FocusRequester() }
+    val subtitleFocusRequester = remember { FocusRequester() }
+    val titleInteractionSource = rememberRequestFocusInteractionSource(titleFocusRequester)
+    val handleInteractionSource = rememberRequestFocusInteractionSource(handleFocusRequester)
+    val urlInteractionSource = rememberRequestFocusInteractionSource(urlFocusRequester)
+    val subtitleInteractionSource = rememberRequestFocusInteractionSource(subtitleFocusRequester)
 
     val defaultPreset = editingLink?.let { PlatformCatalog.findPreset(it.platformKey) }
         ?: initialPreset
@@ -122,6 +147,30 @@ fun AddEditLinkSheet(
 
     val selectedPreset = PlatformCatalog.findPreset(selectedPresetKey)
 
+    LaunchedEffect(Unit) {
+        delay(120)
+        runCatching { titleFocusRequester.requestFocus() }
+    }
+
+    fun submitLink() {
+        val resolvedUrl = normalizeLinkUrl(url, selectedPreset, handle)
+        when {
+            title.trim().isEmpty() -> validationError = strings.sheetErrName
+            !isValidDestinationUrl(resolvedUrl) -> validationError = strings.sheetErrUrl
+            else -> onSave(
+                selectedPresetKey,
+                title.trim(),
+                handle.trim(),
+                resolvedUrl,
+                subtitle.trim(),
+                colorHex,
+                isCustomPlatform,
+                active,
+                featured
+            )
+        }
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -131,6 +180,11 @@ fun AddEditLinkSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .imePadding()
+                .externalKeyboardSheetShortcuts(
+                    onEscape = onDismiss,
+                    onSave = { if (!isSaving) submitLink() }
+                )
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
@@ -143,7 +197,8 @@ fun AddEditLinkSheet(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     PlatformBadge(
                         platformKey = selectedPresetKey,
@@ -162,6 +217,19 @@ fun AddEditLinkSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                }
+                IconButton(
+                    onClick = {
+                        titleFocusRequester.requestFocus()
+                        keyboardController?.show()
+                    },
+                    modifier = Modifier.testTag("sheet_show_keyboard_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Keyboard,
+                        contentDescription = if (isArabic) "إظهار لوحة المفاتيح" else "Show keyboard",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
                 }
                 IconButton(onClick = onDismiss) {
                     Icon(
@@ -232,9 +300,23 @@ fun AddEditLinkSheet(
                 label = { Text(strings.sheetDisplayName) },
                 placeholder = { Text(strings.sheetDisplayNameHint) },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Text,
+                    imeAction = ImeAction.Next
+                ),
+                keyboardActions = KeyboardActions(
+                    onNext = { handleFocusRequester.requestFocus() }
+                ),
                 shape = RoundedCornerShape(16.dp),
+                interactionSource = titleInteractionSource,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .focusRequester(titleFocusRequester)
+                    .hardwareKeyboardSupport(
+                        onEnterAction = { handleFocusRequester.requestFocus() },
+                        moveToNextOnTab = true,
+                        onEscapeAction = onDismiss
+                    )
                     .testTag("link_title_input")
             )
 
@@ -248,9 +330,23 @@ fun AddEditLinkSheet(
                     label = { Text(strings.sheetHandle) },
                     placeholder = { Text("@${selectedPreset?.placeholderHandle ?: "username"}") },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Text,
+                        imeAction = ImeAction.Next
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onNext = { urlFocusRequester.requestFocus() }
+                    ),
                     shape = RoundedCornerShape(16.dp),
+                    interactionSource = handleInteractionSource,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .focusRequester(handleFocusRequester)
+                        .hardwareKeyboardSupport(
+                            onEnterAction = { urlFocusRequester.requestFocus() },
+                            moveToNextOnTab = true,
+                            onEscapeAction = onDismiss
+                        )
                         .testTag("link_handle_input")
                 )
             }
@@ -266,9 +362,23 @@ fun AddEditLinkSheet(
                     placeholder = { Text("${selectedPreset?.urlPrefix ?: "https://"}${selectedPreset?.placeholderHandle ?: "example.com"}") },
                     leadingIcon = { Icon(imageVector = Icons.Rounded.Link, contentDescription = null) },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        imeAction = ImeAction.Next
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onNext = { subtitleFocusRequester.requestFocus() }
+                    ),
                     shape = RoundedCornerShape(16.dp),
+                    interactionSource = urlInteractionSource,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .focusRequester(urlFocusRequester)
+                        .hardwareKeyboardSupport(
+                            onEnterAction = { subtitleFocusRequester.requestFocus() },
+                            moveToNextOnTab = true,
+                            onEscapeAction = onDismiss
+                        )
                         .testTag("link_url_input")
                 )
             }
@@ -292,9 +402,30 @@ fun AddEditLinkSheet(
                 label = { Text(strings.sheetSubtitleField) },
                 placeholder = { Text(strings.sheetSubtitleHint) },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Text,
+                    imeAction = ImeAction.Done
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                    }
+                ),
                 shape = RoundedCornerShape(16.dp),
+                interactionSource = subtitleInteractionSource,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .focusRequester(subtitleFocusRequester)
+                    .hardwareKeyboardSupport(
+                        onEnterAction = {
+                            focusManager.clearFocus()
+                            keyboardController?.hide()
+                            if (!isSaving) submitLink()
+                        },
+                        moveToNextOnTab = true,
+                        onEscapeAction = onDismiss
+                    )
                     .testTag("link_subtitle_input")
             )
 
@@ -395,24 +526,7 @@ fun AddEditLinkSheet(
             Spacer(modifier = Modifier.height(4.dp))
 
             Button(
-                onClick = {
-                    val resolvedUrl = normalizeLinkUrl(url, selectedPreset, handle)
-                    when {
-                        title.trim().isEmpty() -> validationError = strings.sheetErrName
-                        !isValidDestinationUrl(resolvedUrl) -> validationError = strings.sheetErrUrl
-                        else -> onSave(
-                            selectedPresetKey,
-                            title.trim(),
-                            handle.trim(),
-                            resolvedUrl,
-                            subtitle.trim(),
-                            colorHex,
-                            isCustomPlatform,
-                            active,
-                            featured
-                        )
-                    }
-                },
+                onClick = { submitLink() },
                 enabled = !isSaving,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier

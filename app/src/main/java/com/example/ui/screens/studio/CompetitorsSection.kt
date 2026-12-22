@@ -1,7 +1,10 @@
 package com.example.ui.screens.studio
 
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,12 +18,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -28,25 +34,114 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.data.CompetitorInsight
 import com.example.data.PlatformCatalog
 import com.example.i18n.StudioStrings
 import com.example.ui.components.PlatformBadge
+import com.example.ui.components.hardwareKeyboardSupport
+
+private data class DetectedCompetitorProfile(
+    val platformKey: String,
+    val cleanHandle: String,
+    val cleanName: String
+)
+
+private fun detectCompetitorProfileUrl(rawInput: String): DetectedCompetitorProfile? {
+    val trimmed = rawInput.trim()
+    if (trimmed.isEmpty()) return null
+    val looksLikeUrl = trimmed.startsWith("http://", ignoreCase = true) ||
+        trimmed.startsWith("https://", ignoreCase = true) ||
+        trimmed.startsWith("www.", ignoreCase = true) ||
+        listOf(
+            "youtube.com/", "youtu.be/",
+            "facebook.com/", "fb.com/",
+            "threads.net/",
+            "x.com/", "twitter.com/",
+            "instagram.com/",
+            "tiktok.com/"
+        ).any { trimmed.contains(it, ignoreCase = true) }
+    if (!looksLikeUrl) return null
+
+    val normalized = if (trimmed.startsWith("http://", ignoreCase = true) ||
+        trimmed.startsWith("https://", ignoreCase = true)
+    ) trimmed else "https://$trimmed"
+
+    val uri = runCatching { Uri.parse(normalized) }.getOrNull() ?: return null
+    val host = uri.host?.lowercase()?.removePrefix("www.")?.removePrefix("m.") ?: return null
+    val segments = uri.pathSegments.filter { it.isNotBlank() }
+
+    val platformKey = when {
+        host == "youtube.com" || host.endsWith(".youtube.com") || host == "youtu.be" -> "youtube"
+        host == "facebook.com" || host.endsWith(".facebook.com") || host == "fb.com" -> "facebook"
+        host == "threads.net" || host.endsWith(".threads.net") -> "threads"
+        host == "x.com" || host.endsWith(".x.com") || host == "twitter.com" || host.endsWith(".twitter.com") -> "x"
+        host == "instagram.com" || host.endsWith(".instagram.com") -> "instagram"
+        host == "tiktok.com" || host.endsWith(".tiktok.com") -> "tiktok"
+        else -> return null
+    }
+
+    val skipSegments = setOf(
+        "watch", "shorts", "playlist", "feed", "results",
+        "share", "reel", "reels", "p", "tv", "stories",
+        "explore", "home", "i", "intent", "status", "video", "hashtag"
+    )
+
+    val rawSegment = when (platformKey) {
+        "youtube" -> {
+            val atSeg = segments.firstOrNull { it.startsWith("@") }
+            when {
+                atSeg != null -> atSeg
+                segments.size >= 2 && segments[0].lowercase() in setOf("c", "channel", "user") -> segments[1]
+                else -> segments.firstOrNull { it.lowercase() !in skipSegments }
+            }
+        }
+        "threads", "tiktok" -> {
+            segments.firstOrNull { it.startsWith("@") }
+                ?: segments.firstOrNull { it.lowercase() !in skipSegments }
+        }
+        "facebook" -> {
+            if (segments.firstOrNull()?.equals("profile.php", ignoreCase = true) == true) {
+                uri.getQueryParameter("id")?.takeIf { it.isNotBlank() }
+            } else {
+                segments.firstOrNull { it.lowercase() !in skipSegments }
+            }
+        }
+        else -> segments.firstOrNull { it.lowercase() !in skipSegments }
+    }?.trim()?.removePrefix("@")?.takeIf { it.isNotBlank() } ?: return null
+
+    return DetectedCompetitorProfile(
+        platformKey = platformKey,
+        cleanHandle = "@$rawSegment",
+        cleanName = rawSegment
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 
 @Composable
 fun CompetitorsSection(
@@ -58,6 +153,8 @@ fun CompetitorsSection(
     onAnalyze: (name: String, platformKey: String, region: String, niche: String, handle: String) -> Unit,
     onDelete: (String) -> Unit
 ) {
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val regions = remember(studio) {
         listOf(
             "Global" to studio.regionGlobal,
@@ -75,9 +172,11 @@ fun CompetitorsSection(
     var selectedRegion by remember(defaultRegion) { mutableStateOf(defaultRegion.ifBlank { "Global" }) }
     var selectedPlatform by remember { mutableStateOf("youtube") }
 
+    val canAnalyze = !isAnalyzing && name.isNotBlank() && niche.isNotBlank()
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
@@ -105,27 +204,122 @@ fun CompetitorsSection(
 
                     OutlinedTextField(
                         value = name,
-                        onValueChange = { name = it },
-                        label = { Text(studio.compNameLabel) },
+                        onValueChange = { input ->
+                            val detected = detectCompetitorProfileUrl(input)
+                            if (detected != null) {
+                                selectedPlatform = detected.platformKey
+                                handle = detected.cleanHandle
+                                name = detected.cleanName
+                            } else {
+                                name = input
+                            }
+                        },
+                        label = {
+                            Text(
+                                text = studio.compNameLabel,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth().testTag("competitor_name_input")
+                        maxLines = 1,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        keyboardActions = KeyboardActions(
+                            onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .hardwareKeyboardSupport(
+                                onEnterAction = { focusManager.moveFocus(FocusDirection.Down) },
+                                moveToNextOnTab = true
+                            )
+                            .testTag("competitor_name_input")
                     )
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
                         OutlinedTextField(
                             value = niche,
                             onValueChange = { niche = it },
-                            label = { Text(studio.nicheLabel) },
-                            placeholder = { Text(studio.nicheHint, maxLines = 1) },
+                            label = {
+                                Text(
+                                    text = studio.nicheLabel,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            placeholder = {
+                                Text(
+                                    text = studio.nicheHint,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
                             singleLine = true,
-                            modifier = Modifier.weight(1.3f).testTag("competitor_niche_input")
+                            maxLines = 1,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                            keyboardActions = KeyboardActions(
+                                onNext = { focusManager.moveFocus(FocusDirection.Next) }
+                            ),
+                            modifier = Modifier
+                                .weight(1.25f)
+                                .hardwareKeyboardSupport(
+                                    onEnterAction = { focusManager.moveFocus(FocusDirection.Next) },
+                                    moveToNextOnTab = true
+                                )
+                                .testTag("competitor_niche_input")
                         )
                         OutlinedTextField(
                             value = handle,
-                            onValueChange = { handle = it },
-                            label = { Text(studio.compHandleLabel) },
+                            onValueChange = { input ->
+                                val detected = detectCompetitorProfileUrl(input)
+                                if (detected != null) {
+                                    selectedPlatform = detected.platformKey
+                                    handle = detected.cleanHandle
+                                } else {
+                                    handle = input
+                                }
+                            },
+                            label = {
+                                Text(
+                                    text = studio.compHandleLabel,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            placeholder = {
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                    Text(
+                                        text = "@handle",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            },
+                            textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
                             singleLine = true,
-                            modifier = Modifier.weight(1f)
+                            maxLines = 1,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(
+                                onDone = {
+                                    focusManager.clearFocus()
+                                    keyboardController?.hide()
+                                }
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .hardwareKeyboardSupport(
+                                    onEnterAction = {
+                                        focusManager.clearFocus()
+                                        keyboardController?.hide()
+                                        if (canAnalyze) {
+                                            onAnalyze(name.trim(), selectedPlatform, selectedRegion, niche.trim(), handle.trim())
+                                        }
+                                    },
+                                    moveToNextOnTab = true
+                                )
                         )
                     }
 
@@ -134,12 +328,21 @@ fun CompetitorsSection(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(PlatformCatalog.corePresets, key = { it.key }) { preset ->
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        PlatformCatalog.corePresets.forEach { preset ->
                             FilterChip(
                                 selected = selectedPlatform == preset.key,
                                 onClick = { selectedPlatform = preset.key },
-                                label = { Text(preset.englishName) },
+                                label = {
+                                    Text(
+                                        text = preset.englishName,
+                                        maxLines = 1
+                                    )
+                                },
                                 leadingIcon = {
                                     PlatformBadge(
                                         platformKey = preset.key,
@@ -166,28 +369,49 @@ fun CompetitorsSection(
                         }
                     }
 
-                    Button(
-                        onClick = {
-                            onAnalyze(name.trim(), selectedPlatform, selectedRegion, niche.trim(), handle.trim())
-                        },
-                        enabled = !isAnalyzing && name.isNotBlank() && niche.isNotBlank(),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("analyze_competitor_button")
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        if (isAnalyzing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary
+                        Button(
+                            onClick = {
+                                onAnalyze(name.trim(), selectedPlatform, selectedRegion, niche.trim(), handle.trim())
+                            },
+                            enabled = canAnalyze,
+                            colors = ButtonDefaults.buttonColors(
+                                disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                                .testTag("analyze_competitor_button")
+                        ) {
+                            if (isAnalyzing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(studio.compAnalyzing, maxLines = 1)
+                            } else {
+                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(studio.compAnalyzeBtn, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+
+                        if (!isAnalyzing && !canAnalyze) {
+                            Text(
+                                text = studio.compAnalyzeHint,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(studio.compAnalyzing)
-                        } else {
-                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(studio.compAnalyzeBtn)
                         }
                     }
                 }

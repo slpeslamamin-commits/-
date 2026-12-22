@@ -22,6 +22,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
@@ -30,6 +32,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.ScheduleSend
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Sync
@@ -58,10 +61,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -70,6 +80,7 @@ import com.example.data.PlatformCatalog
 import com.example.data.currentDayKey
 import com.example.i18n.StudioStrings
 import com.example.ui.components.PlatformBadge
+import com.example.ui.components.hardwareKeyboardSupport
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -97,6 +108,9 @@ fun CrossPostSection(
     onSaveAutomation: (autoCrossPost: Boolean, webhookUrl: String, defaultRegion: String, defaultNiche: String, targets: List<String>) -> Unit
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val captionFocusRequester = remember { FocusRequester() }
     val availablePlatforms = remember(connectedPlatformKeys) {
         (connectedPlatformKeys + PlatformCatalog.corePresets.map { it.key }).distinct()
     }
@@ -182,7 +196,10 @@ fun CrossPostSection(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.Sync,
                             contentDescription = null,
@@ -192,8 +209,22 @@ fun CrossPostSection(
                         Text(
                             text = studio.crossTitle,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
                         )
+                        OutlinedButton(
+                            onClick = {
+                                captionFocusRequester.requestFocus()
+                                keyboardController?.show()
+                            },
+                            modifier = Modifier.testTag("crosspost_show_keyboard_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Keyboard,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
 
                     OutlinedTextField(
@@ -201,7 +232,17 @@ fun CrossPostSection(
                         onValueChange = { title = it },
                         label = { Text(studio.crossPostTitleLabel) },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth().testTag("crosspost_title_input")
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        keyboardActions = KeyboardActions(
+                            onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .hardwareKeyboardSupport(
+                                onEnterAction = { captionFocusRequester.requestFocus() },
+                                moveToNextOnTab = true
+                            )
+                            .testTag("crosspost_title_input")
                     )
 
                     OutlinedTextField(
@@ -211,7 +252,22 @@ fun CrossPostSection(
                         placeholder = { Text(studio.crossCaptionHint) },
                         minLines = 3,
                         maxLines = 6,
-                        modifier = Modifier.fillMaxWidth().testTag("crosspost_caption_input")
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Text,
+                            imeAction = ImeAction.Default
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(captionFocusRequester)
+                            .hardwareKeyboardSupport(
+                                onEnterAction = {
+                                    focusManager.clearFocus()
+                                    keyboardController?.hide()
+                                },
+                                moveToNextOnTab = true,
+                                singleLine = false
+                            )
+                            .testTag("crosspost_caption_input")
                     )
 
                     // Zero-permission Photo Picker preview
@@ -467,7 +523,33 @@ fun CrossPostSection(
                                 onValueChange = { webhookUrl = it },
                                 label = { Text(studio.crossWebhookUrlLabel) },
                                 singleLine = true,
-                                modifier = Modifier.fillMaxWidth().testTag("webhook_url_input")
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Uri,
+                                    imeAction = ImeAction.Done
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onDone = {
+                                        focusManager.clearFocus()
+                                        keyboardController?.hide()
+                                    }
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .hardwareKeyboardSupport(
+                                        onEnterAction = {
+                                            focusManager.clearFocus()
+                                            keyboardController?.hide()
+                                            onSaveAutomation(
+                                                autoSendWebhook,
+                                                webhookUrl.trim(),
+                                                automationConfig?.defaultRegion ?: "Global",
+                                                automationConfig?.defaultNiche.orEmpty(),
+                                                selectedTargets.toList()
+                                            )
+                                        },
+                                        moveToNextOnTab = true
+                                    )
+                                    .testTag("webhook_url_input")
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),

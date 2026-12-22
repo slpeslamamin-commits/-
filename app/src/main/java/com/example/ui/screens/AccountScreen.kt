@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
@@ -51,13 +53,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -73,6 +79,7 @@ import com.example.i18n.LocalAppStrings
 import com.example.ui.components.IntellectualPropertyCard
 import com.example.ui.components.OwnerRequestsPanel
 import com.example.ui.components.SubscriptionStatusCard
+import com.example.ui.components.hardwareKeyboardSupport
 import com.example.ui.theme.JakartaFontFamily
 
 @Composable
@@ -93,6 +100,8 @@ fun AccountScreen(
     onSignOut: () -> Unit
 ) {
     val strings = LocalAppStrings.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val activeLanguage = remember(languageCode) { AppLanguages.findByCode(languageCode) }
     val profile = (profileState as? UiState.Success)?.data
     var displayName by remember { mutableStateOf("") }
@@ -407,9 +416,17 @@ fun AccountScreen(
                             onValueChange = { displayName = it.take(80) },
                             label = { Text(strings.accountNameLabel) },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                            keyboardActions = KeyboardActions(
+                                onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                            ),
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .hardwareKeyboardSupport(
+                                    onEnterAction = { focusManager.moveFocus(FocusDirection.Down) },
+                                    moveToNextOnTab = true
+                                )
                                 .testTag("account_name_input")
                         )
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -419,9 +436,17 @@ fun AccountScreen(
                                 label = { Text(strings.accountHandleLabel) },
                                 prefix = { Text("@") },
                                 singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                                keyboardActions = KeyboardActions(
+                                    onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                                ),
                                 shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .hardwareKeyboardSupport(
+                                        onEnterAction = { focusManager.moveFocus(FocusDirection.Down) },
+                                        moveToNextOnTab = true
+                                    )
                                     .testTag("account_handle_input")
                             )
                         }
@@ -431,9 +456,27 @@ fun AccountScreen(
                             label = { Text(strings.accountBioLabel) },
                             minLines = 2,
                             maxLines = 4,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(
+                                onDone = {
+                                    focusManager.clearFocus()
+                                    keyboardController?.hide()
+                                }
+                            ),
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .hardwareKeyboardSupport(
+                                    onEnterAction = {
+                                        focusManager.clearFocus()
+                                        keyboardController?.hide()
+                                        if (!isSaving && displayName.isNotBlank()) {
+                                            onSaveProfile(displayName, hubHandle, bio)
+                                        }
+                                    },
+                                    moveToNextOnTab = true,
+                                    singleLine = false
+                                )
                                 .testTag("account_bio_input")
                         )
                         Button(

@@ -173,7 +173,11 @@ fun StudioScreen(
             }
         }
 
-        Crossfade(targetState = selectedTab, label = "studio_section") { tab ->
+        Crossfade(
+            targetState = selectedTab,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            label = "studio_section"
+        ) { tab ->
             when (tab) {
                 0 -> CompetitorsSection(
                     competitors = competitors,

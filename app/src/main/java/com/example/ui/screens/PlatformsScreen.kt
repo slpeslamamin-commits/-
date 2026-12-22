@@ -19,11 +19,14 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -51,10 +54,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -69,6 +75,7 @@ import com.example.data.UiState
 import com.example.data.parseHexColor
 import com.example.i18n.LocalAppStrings
 import com.example.ui.components.PlatformBadge
+import com.example.ui.components.hardwareKeyboardSupport
 import com.example.ui.theme.JakartaFontFamily
 
 @Composable
@@ -90,6 +97,8 @@ fun PlatformsScreen(
     onCopyLink: (SocialLink) -> Unit
 ) {
     val strings = LocalAppStrings.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val isArabic = strings.languageCode == "ar"
     var pendingDelete by remember { mutableStateOf<SocialLink?>(null) }
 
@@ -125,10 +134,35 @@ fun PlatformsScreen(
                     onValueChange = onSearchChange,
                     placeholder = { Text(strings.platformsSearchHint) },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { onSearchChange("") }) {
+                                Icon(Icons.Rounded.Close, contentDescription = strings.cancel)
+                            }
+                        }
+                    },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(
+                        onSearch = { keyboardController?.hide() }
+                    ),
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .hardwareKeyboardSupport(
+                            onEnterAction = {
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
+                            },
+                            moveToNextOnTab = true,
+                            onEscapeAction = {
+                                if (searchQuery.isNotEmpty()) {
+                                    onSearchChange("")
+                                } else {
+                                    focusManager.clearFocus()
+                                }
+                            }
+                        )
                         .testTag("platforms_search_input")
                 )
             }

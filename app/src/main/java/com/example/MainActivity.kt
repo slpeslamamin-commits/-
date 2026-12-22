@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -56,19 +58,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.ai.GrowthAiService
-import com.example.ai.configureAppCheck
+import com.example.ai.configureAppCheckAsync
+import com.example.auth.saveLastSignedInEmail
 import com.example.auth.signOut
 import com.example.data.AccessState
 import com.example.data.GrowthRepository
@@ -100,7 +106,16 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
+
+private sealed interface HardwareShortcut {
+    data class SwitchTab(val route: String) : HardwareShortcut
+    data object OpenAddPlatform : HardwareShortcut
+    data object OpenLanguagePicker : HardwareShortcut
+}
 
 private enum class HubDestination(
     val route: String,
@@ -123,9 +138,30 @@ private enum class HubDestination(
 }
 
 class MainActivity : ComponentActivity() {
+    private val hardwareShortcuts = MutableSharedFlow<HardwareShortcut>(extraBufferCapacity = 4)
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.isCtrlPressed && !event.isAltPressed) {
+            val shortcut = when (event.keyCode) {
+                KeyEvent.KEYCODE_1 -> HardwareShortcut.SwitchTab(HubDestination.HUB.route)
+                KeyEvent.KEYCODE_2 -> HardwareShortcut.SwitchTab(HubDestination.PLATFORMS.route)
+                KeyEvent.KEYCODE_3 -> HardwareShortcut.SwitchTab(HubDestination.STUDIO.route)
+                KeyEvent.KEYCODE_4 -> HardwareShortcut.SwitchTab(HubDestination.ANALYTICS.route)
+                KeyEvent.KEYCODE_5 -> HardwareShortcut.SwitchTab(HubDestination.ACCOUNT.route)
+                KeyEvent.KEYCODE_N -> HardwareShortcut.OpenAddPlatform
+                KeyEvent.KEYCODE_K -> HardwareShortcut.OpenLanguagePicker
+                else -> null
+            }
+            if (shortcut != null) {
+                hardwareShortcuts.tryEmit(shortcut)
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        configureAppCheck(this, intent)
         enableEdgeToEdge()
         setContent {
             val context = LocalContext.current
@@ -143,6 +179,7 @@ class MainActivity : ComponentActivity() {
                         themeMode = themeMode,
                         languageCode = languageCode,
                         themePreferences = themePreferences,
+                        hardwareShortcuts = hardwareShortcuts,
                         onLocalThemeChange = { mode ->
                             scope.launch { themePreferences.setThemeMode(mode) }
                         },
@@ -153,6 +190,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        // Defer App Check disk I/O + setup until after the first frame commits
+        window.decorView.post {
+            lifecycleScope.launch {
+                configureAppCheckAsync(applicationContext, intent)
+            }
+        }
     }
 }
 
@@ -161,28 +204,64 @@ private fun AppContent(
     themeMode: String,
     languageCode: String,
     themePreferences: ThemePreferences,
+    hardwareShortcuts: SharedFlow<HardwareShortcut>,
     onLocalThemeChange: (String) -> Unit,
     onLanguageChange: (String) -> Unit
 ) {
+    val context = LocalContext.current
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var authResolved by remember { mutableStateOf(Firebase.auth.currentUser != null) }
     var showLanguagePicker by remember { mutableStateOf(false) }
 
-    DisposableEffect(Unit) {
+    LaunchedEffect(hardwareShortcuts) {
+        hardwareShortcuts.collect { shortcut ->
+            if (shortcut is HardwareShortcut.OpenLanguagePicker) {
+                showLanguagePicker = true
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        // Wait briefly for Firebase Auth persisted state to settle before showing AuthScreen
+        if (!authResolved) {
+            delay(600L)
+            authResolved = true
+        }
+    }
+
+    DisposableEffect(context) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
+            val resolvedUser = auth.currentUser
+            currentUser = resolvedUser
+            if (resolvedUser != null) {
+                saveLastSignedInEmail(context, resolvedUser.email)
+                authResolved = true
+            }
         }
         Firebase.auth.addAuthStateListener(listener)
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
     val user = currentUser
-    if (user == null) {
+    if (!authResolved) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+        }
+    } else if (user == null) {
         AuthScreen(
             themeMode = themeMode,
             languageCode = languageCode,
             onOpenLanguagePicker = { showLanguagePicker = true },
             onToggleTheme = onLocalThemeChange,
-            onAuthSuccess = { currentUser = Firebase.auth.currentUser }
+            onAuthSuccess = {
+                val restored = Firebase.auth.currentUser
+                saveLastSignedInEmail(context, restored?.email)
+                currentUser = restored
+                authResolved = true
+            }
         )
     } else {
         val uid = user.uid
@@ -193,6 +272,7 @@ private fun AppContent(
                 themeMode = themeMode,
                 languageCode = languageCode,
                 themePreferences = themePreferences,
+                hardwareShortcuts = hardwareShortcuts,
                 onOpenLanguagePicker = { showLanguagePicker = true }
             )
         }
@@ -217,6 +297,7 @@ private fun AuthenticatedHubShell(
     themeMode: String,
     languageCode: String,
     themePreferences: ThemePreferences,
+    hardwareShortcuts: SharedFlow<HardwareShortcut>,
     onOpenLanguagePicker: () -> Unit
 ) {
     val strings = LocalAppStrings.current
@@ -313,6 +394,16 @@ private fun AuthenticatedHubShell(
     LaunchedEffect(profileState) {
         subscriptionViewModel.syncProfile(profileState)
     }
+    LaunchedEffect(hardwareShortcuts, accessState) {
+        hardwareShortcuts.collect { shortcut ->
+            if (accessState is AccessState.TrialExpired) return@collect
+            when (shortcut) {
+                is HardwareShortcut.SwitchTab -> selectedRoute = shortcut.route
+                HardwareShortcut.OpenAddPlatform -> viewModel.openAddSheet(null)
+                HardwareShortcut.OpenLanguagePicker -> Unit
+            }
+        }
+    }
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { message ->
             snackbarHostState.showSnackbar(message)
@@ -341,7 +432,13 @@ private fun AuthenticatedHubShell(
             onSubmitRequest = { plan, note ->
                 subscriptionViewModel.submitUpgradeRequest(plan, profileName, note, languageCode)
             },
-            onSignOut = { signOut(credentialManager = credentialManager, scope = scope) },
+            onSignOut = {
+                signOut(
+                    credentialManager = credentialManager,
+                    scope = scope,
+                    context = context.applicationContext
+                )
+            },
             onDismiss = null
         )
         return
@@ -359,7 +456,13 @@ private fun AuthenticatedHubShell(
             onSubmitRequest = { plan, note ->
                 subscriptionViewModel.submitUpgradeRequest(plan, profileName, note, languageCode)
             },
-            onSignOut = { signOut(credentialManager = credentialManager, scope = scope) },
+            onSignOut = {
+                signOut(
+                    credentialManager = credentialManager,
+                    scope = scope,
+                    context = context.applicationContext
+                )
+            },
             onDismiss = { showUpgradeModal = false }
         )
         return
@@ -488,6 +591,7 @@ private fun AuthenticatedHubShell(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
+                        .imePadding()
                 ) {
                     val trial = accessState as? AccessState.TrialActive
                     if (trial != null) {
@@ -670,7 +774,11 @@ private fun AuthenticatedHubShell(
                                 onSaveProfile = viewModel::updateProfile,
                                 onThemeModeChange = viewModel::updateThemeMode,
                                 onSignOut = {
-                                    signOut(credentialManager = credentialManager, scope = scope)
+                                    signOut(
+                                        credentialManager = credentialManager,
+                                        scope = scope,
+                                        context = context.applicationContext
+                                    )
                                 }
                             )
                         }

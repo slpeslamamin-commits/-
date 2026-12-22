@@ -96,8 +96,12 @@ fun LinkHubTheme(
         else -> systemDark
     }
     val colorScheme = if (useDarkTheme) DarkColorScheme else LightColorScheme
-    val layoutDirection = if (AppLanguages.isRtl(languageCode)) LayoutDirection.Rtl else LayoutDirection.Ltr
-    val strings = stringsForLanguage(languageCode)
+    val layoutDirection = androidx.compose.runtime.remember(languageCode) {
+        if (AppLanguages.isRtl(languageCode)) LayoutDirection.Rtl else LayoutDirection.Ltr
+    }
+    val strings = androidx.compose.runtime.remember(languageCode) {
+        stringsForLanguage(languageCode)
+    }
 
     CompositionLocalProvider(
         LocalLayoutDirection provides layoutDirection,

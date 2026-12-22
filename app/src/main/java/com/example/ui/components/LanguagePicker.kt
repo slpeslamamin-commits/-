@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,6 +21,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -38,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,8 +49,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,6 +62,7 @@ import com.example.i18n.AppLanguage
 import com.example.i18n.AppLanguages
 import com.example.i18n.LocalAppStrings
 import com.example.ui.theme.JakartaFontFamily
+import kotlinx.coroutines.delay
 
 @Composable
 fun LanguageSelectorPill(
@@ -113,7 +122,15 @@ fun LanguagePickerSheet(
 ) {
     val strings = LocalAppStrings.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val searchFocusRequester = remember { FocusRequester() }
+    val searchInteractionSource = rememberRequestFocusInteractionSource(searchFocusRequester)
     var searchQuery by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        delay(120)
+        runCatching { searchFocusRequester.requestFocus() }
+    }
 
     val allLanguages = remember(currentLanguageCode) {
         AppLanguages.getAllLanguages(sortByLanguageCode = currentLanguageCode)
@@ -140,6 +157,8 @@ fun LanguagePickerSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.84f)
+                .imePadding()
+                .externalKeyboardSheetShortcuts(onEscape = onDismiss)
                 .padding(horizontal = 18.dp)
         ) {
             // Header
@@ -202,9 +221,38 @@ fun LanguagePickerSheet(
                     }
                 },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(
+                    onSearch = {
+                        if (filtered.size == 1) {
+                            onSelectLanguage(filtered.first())
+                        } else {
+                            keyboardController?.hide()
+                        }
+                    }
+                ),
                 shape = RoundedCornerShape(16.dp),
+                interactionSource = searchInteractionSource,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .focusRequester(searchFocusRequester)
+                    .hardwareKeyboardSupport(
+                        onEnterAction = {
+                            if (filtered.size == 1) {
+                                onSelectLanguage(filtered.first())
+                            } else {
+                                keyboardController?.hide()
+                            }
+                        },
+                        moveToNextOnTab = true,
+                        onEscapeAction = {
+                            if (searchQuery.isNotEmpty()) {
+                                searchQuery = ""
+                            } else {
+                                onDismiss()
+                            }
+                        }
+                    )
                     .testTag("language_search_input")
             )
 

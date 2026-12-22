@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -44,8 +46,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.PlatformCatalog
@@ -53,6 +58,7 @@ import com.example.data.ScheduledPost
 import com.example.data.formatScheduleDateLabel
 import com.example.i18n.StudioStrings
 import com.example.ui.components.PlatformBadge
+import com.example.ui.components.hardwareKeyboardSupport
 
 @Composable
 fun ScheduleSection(
@@ -68,6 +74,8 @@ fun ScheduleSection(
     onToggleStatus: (ScheduledPost) -> Unit,
     onDeletePost: (String) -> Unit
 ) {
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     var niche by remember(defaultNiche) { mutableStateOf(defaultNiche) }
 
     LazyColumn(
@@ -90,7 +98,23 @@ fun ScheduleSection(
                         label = { Text(studio.nicheLabel) },
                         placeholder = { Text(studio.nicheHint, maxLines = 1) },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth().testTag("schedule_niche_input")
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(
+                            onDone = { keyboardController?.hide() }
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .hardwareKeyboardSupport(
+                                onEnterAction = {
+                                    focusManager.clearFocus()
+                                    keyboardController?.hide()
+                                    if (!isGenerating && niche.isNotBlank()) {
+                                        onGenerateWeek(niche.trim(), defaultRegion.ifBlank { "Global" })
+                                    }
+                                },
+                                moveToNextOnTab = true
+                            )
+                            .testTag("schedule_niche_input")
                     )
 
                     Button(
