@@ -1,0 +1,2247 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0B0E1D" id="metaThemeColor" />
+  <meta name="description" content="رابطي · مركز روابطك — منصتك الموحدة لإدارة ومشاركة جميع روابطك وحساباتك الاجتماعية" />
+
+  <!-- iOS Safari PWA -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="رابطي" />
+  <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+
+  <!-- PWA Manifest & Favicon -->
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+
+  <title>رابطي · مركز روابطك</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Lightweight Client-Side QR Generator -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" defer></script>
+
+  <style>
+    :root {
+      --bg: #0B0E1D;
+      --bg-elev: #12162A;
+      --card: #12162A;
+      --card-2: #181E36;
+      --border: rgba(148, 163, 184, 0.16);
+      --border-soft: rgba(148, 163, 184, 0.28);
+      --text: #F1F5F9;
+      --text-muted: #94A3B8;
+      --primary: #818CF8;
+      --primary-strong: #6366F1;
+      --secondary: #38BDF8;
+      --success: #34D399;
+      --danger: #F87171;
+      --warning: #FBBF24;
+      --nav-bg: rgba(18, 22, 42, 0.92);
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+      --radius-lg: 20px;
+      --radius-md: 14px;
+      --radius-sm: 10px;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+    }
+
+    html[data-theme="light"] {
+      --bg: #F4F6FB;
+      --bg-elev: #FFFFFF;
+      --card: #FFFFFF;
+      --card-2: #EEF2FF;
+      --border: rgba(15, 23, 42, 0.10);
+      --border-soft: rgba(15, 23, 42, 0.18);
+      --text: #0F172A;
+      --text-muted: #475569;
+      --primary: #4F46E5;
+      --primary-strong: #4338CA;
+      --secondary: #0284C7;
+      --success: #059669;
+      --danger: #DC2626;
+      --warning: #D97706;
+      --nav-bg: rgba(255, 255, 255, 0.94);
+      --shadow: 0 10px 26px rgba(15, 23, 42, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Cairo', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      min-height: 100dvh;
+      overflow-x: hidden;
+    }
+
+    body {
+      padding-top: var(--safe-top);
+      padding-left: var(--safe-left);
+      padding-right: var(--safe-right);
+    }
+
+    .app-bg-glow {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background:
+        radial-gradient(600px 320px at 85% -5%, rgba(129, 140, 248, 0.16), transparent 65%),
+        radial-gradient(500px 280px at 10% 10%, rgba(56, 189, 248, 0.10), transparent 60%);
+    }
+
+    .shell {
+      position: relative;
+      z-index: 1;
+      max-width: 560px;
+      margin: 0 auto;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      padding-bottom: calc(88px + var(--safe-bottom));
+    }
+
+    .shell.public-mode {
+      padding-bottom: calc(36px + var(--safe-bottom));
+    }
+
+    /* Top bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px 10px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: linear-gradient(to bottom, var(--bg) 75%, transparent);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 18px;
+      letter-spacing: -0.2px;
+    }
+
+    .brand img {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      object-fit: cover;
+      border: 1px solid var(--border-soft);
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .icon-btn {
+      min-width: 44px;
+      min-height: 44px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .icon-btn:active { transform: scale(0.95); }
+    .icon-btn:hover { border-color: var(--border-soft); }
+
+    /* Content */
+    .content {
+      padding: 8px 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      flex: 1;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .card-soft {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px;
+    }
+
+    .banner-warn {
+      background: rgba(251, 191, 36, 0.12);
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--text);
+    }
+
+    .banner-warn strong { color: var(--warning); }
+
+    .section-title {
+      margin: 0 0 10px;
+      font-size: 16px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .muted { color: var(--text-muted); font-size: 13px; }
+    .tiny { color: var(--text-muted); font-size: 12px; }
+
+    /* Profile Hero */
+    .hero {
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding: 22px 16px;
+      background:
+        linear-gradient(155deg, rgba(129, 140, 248, 0.14), rgba(56, 189, 248, 0.06) 55%, var(--card));
+    }
+
+    .avatar {
+      width: 82px;
+      height: 82px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2.5px solid var(--primary);
+      box-shadow: 0 6px 24px rgba(129, 140, 248, 0.35);
+      background: var(--card-2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 30px;
+      font-weight: 800;
+      color: var(--primary);
+      overflow: hidden;
+    }
+
+    .avatar img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .hero h1 {
+      margin: 2px 0 0;
+      font-size: 22px;
+      font-weight: 800;
+      line-height: 1.25;
+    }
+
+    .handle-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(129, 140, 248, 0.14);
+      border: 1px solid rgba(129, 140, 248, 0.32);
+      color: var(--primary);
+      font-size: 13px;
+      font-weight: 700;
+      direction: ltr;
+    }
+
+    .bio {
+      margin: 0;
+      color: var(--text-muted);
+      font-size: 14px;
+      line-height: 1.55;
+      max-width: 420px;
+    }
+
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .row-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    /* Symmetrical 3x2 platform grid (Studio) */
+    .grid-3x2 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    /* Buttons */
+    .btn {
+      min-height: 46px;
+      padding: 10px 16px;
+      border-radius: 13px;
+      border: 1px solid transparent;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      transition: transform 0.12s ease, opacity 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+      text-decoration: none;
+    }
+
+    .btn:active:not(:disabled) { transform: scale(0.98); }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--primary-strong), var(--primary));
+      color: #FFFFFF;
+      box-shadow: 0 6px 18px rgba(99, 102, 241, 0.35);
+    }
+
+    .btn-secondary {
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--secondary);
+      border-color: rgba(56, 189, 248, 0.42);
+    }
+
+    .btn-ghost {
+      background: var(--card-2);
+      color: var(--text);
+      border-color: var(--border-soft);
+    }
+
+    .btn-danger {
+      background: rgba(248, 113, 113, 0.14);
+      color: var(--danger);
+      border-color: rgba(248, 113, 113, 0.35);
+    }
+
+    .btn:disabled {
+      background: rgba(148, 163, 184, 0.20);
+      color: rgba(226, 232, 240, 0.78);
+      border-color: rgba(148, 163, 184, 0.20);
+      box-shadow: none;
+      cursor: not-allowed;
+    }
+
+    html[data-theme="light"] .btn:disabled {
+      color: rgba(51, 65, 85, 0.78);
+    }
+
+    .btn-block { width: 100%; }
+    .btn-sm { min-height: 38px; padding: 6px 12px; font-size: 13px; border-radius: 10px; }
+
+    /* Inputs */
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .field label {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .input, .textarea, .select {
+      width: 100%;
+      min-height: 46px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border-soft);
+      background: var(--bg-elev);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .input:focus, .textarea:focus, .select:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.18);
+    }
+
+    .textarea {
+      min-height: 82px;
+      resize: vertical;
+      line-height: 1.5;
+    }
+
+    /* Chips */
+    .chip {
+      min-height: 40px;
+      padding: 8px 11px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+    }
+
+    .chip.active {
+      border-color: rgba(56, 189, 248, 0.85);
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--secondary);
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+    }
+
+    /* Link cards */
+    .link-card {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 13px 14px;
+      border-radius: 16px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      text-decoration: none;
+      color: var(--text);
+      transition: transform 0.12s ease, border-color 0.15s ease;
+    }
+
+    .link-card:active { transform: scale(0.99); }
+    .link-card:hover { border-color: var(--primary); }
+
+    .link-card.featured {
+      border-color: rgba(56, 189, 248, 0.65);
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.12), var(--card-2));
+    }
+
+    .plat-dot {
+      width: 44px;
+      height: 44px;
+      border-radius: 13px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #FFFFFF;
+      font-weight: 800;
+      font-size: 16px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+    }
+
+    .link-meta {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .link-title {
+      font-size: 15px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .link-sub {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(52, 211, 153, 0.14);
+      color: var(--success);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+    }
+
+    .badge-info {
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--secondary);
+      border-color: rgba(56, 189, 248, 0.35);
+    }
+
+    .badge-muted {
+      background: rgba(148, 163, 184, 0.15);
+      color: var(--text-muted);
+      border-color: var(--border);
+    }
+
+    /* Platform management item */
+    .manage-item {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .manage-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      justify-content: flex-end;
+      border-top: 1px solid var(--border);
+      padding-top: 9px;
+    }
+
+    /* Stats */
+    .stat-box {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .stat-val {
+      font-size: 26px;
+      font-weight: 800;
+      line-height: 1.1;
+      color: var(--primary);
+    }
+
+    .bar-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    .bar-track {
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--card-2);
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.35s ease;
+    }
+
+    /* Bottom Navigation */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 30;
+      background: var(--nav-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-top: 1px solid var(--border);
+      padding: 6px 8px calc(8px + var(--safe-bottom));
+    }
+
+    .bottom-nav-inner {
+      max-width: 560px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 4px;
+    }
+
+    .nav-item {
+      min-height: 52px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: color 0.15s ease, background 0.15s ease;
+    }
+
+    .nav-item.active {
+      color: var(--primary);
+      background: rgba(129, 140, 248, 0.12);
+    }
+
+    .nav-item svg { width: 21px; height: 21px; }
+
+    /* Modal / Sheet */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(4, 6, 15, 0.72);
+      backdrop-filter: blur(6px);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 12px;
+    }
+
+    .modal-sheet {
+      width: 100%;
+      max-width: 520px;
+      max-height: 88dvh;
+      overflow-y: auto;
+      background: var(--card);
+      border: 1px solid var(--border-soft);
+      border-radius: 24px;
+      padding: 18px 16px calc(18px + var(--safe-bottom));
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .qr-box {
+      background: #FFFFFF;
+      padding: 16px;
+      border-radius: 18px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      top: calc(16px + var(--safe-top));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 80;
+      background: #0F172A;
+      color: #F8FAFC;
+      border: 1px solid rgba(129, 140, 248, 0.5);
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
+      max-width: 90vw;
+      text-align: center;
+    }
+
+    .spinner {
+      width: 34px;
+      height: 34px;
+      border: 3px solid rgba(129, 140, 248, 0.25);
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .hidden { display: none !important; }
+
+    .center-screen {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 14px;
+      min-height: 68dvh;
+      padding: 20px;
+    }
+
+    .ip-card {
+      background: linear-gradient(145deg, rgba(129, 140, 248, 0.12), rgba(52, 211, 153, 0.06));
+      border: 1px solid rgba(129, 140, 248, 0.3);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .competitor-card {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .kpi-pill {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    .kpi-pill strong {
+      display: block;
+      font-size: 11px;
+      color: var(--secondary);
+      margin-bottom: 2px;
+    }
+
+    @media (max-width: 370px) {
+      .grid-3x2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-2 { grid-template-columns: 1fr; }
+      .kpi-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-bg-glow"></div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <div class="shell" id="appShell">
+    <header class="topbar">
+      <div class="brand">
+        <img src="/icons/icon-192.png" alt="رابطي" />
+        <span id="brandName">رابطي</span>
+      </div>
+      <div class="topbar-actions">
+        <button class="icon-btn" id="langToggleBtn" aria-label="تغيير اللغة" title="Language">EN</button>
+        <button class="icon-btn" id="themeToggleBtn" aria-label="تبديل المظهر" title="Theme">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="content" id="mainContent">
+      <div class="center-screen">
+        <div class="spinner"></div>
+        <p class="muted" id="loadingText">جارٍ التحميل...</p>
+      </div>
+    </main>
+  </div>
+
+  <nav class="bottom-nav hidden" id="bottomNav" aria-label="التنقل الرئيسي">
+    <div class="bottom-nav-inner" id="bottomNavInner"></div>
+  </nav>
+
+  <!-- Modal Root -->
+  <div id="modalRoot" class="hidden"></div>
+
+  <script type="module">
+    /* =====================================================================
+       🔧 FIREBASE WEB APP CONFIG (REQUIRED BEFORE DEPLOYMENT)
+       Replace the placeholder values below with your Firebase Web App config
+       from Firebase Console → Project Settings → Your apps → Web app (</>).
+       Keep projectId and databaseId matching the Android project.
+       ===================================================================== */
+    const FIREBASE_CONFIG = {
+      apiKey: "YOUR_WEB_API_KEY",
+      authDomain: "gen-lang-client-0910245422.firebaseapp.com",
+      projectId: "gen-lang-client-0910245422",
+      storageBucket: "gen-lang-client-0910245422.firebasestorage.app",
+      messagingSenderId: "392133918700",
+      appId: "YOUR_WEB_APP_ID"
+    };
+    const FIRESTORE_DATABASE_ID = "ai-studio-android-88491682-6609-4362-98ae-1aad75f2149e";
+    const OWNER_EMAIL = "slpeslamamin@gmail.com";
+
+    const isConfigured =
+      FIREBASE_CONFIG.apiKey &&
+      !FIREBASE_CONFIG.apiKey.startsWith("YOUR_") &&
+      FIREBASE_CONFIG.appId &&
+      !FIREBASE_CONFIG.appId.startsWith("YOUR_");
+
+    /* Register Service Worker */
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("/sw.js").catch(() => {});
+      });
+    }
+
+    /* Firebase Modular Imports */
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
+    import {
+      getAuth,
+      GoogleAuthProvider,
+      signInWithPopup,
+      signInWithRedirect,
+      getRedirectResult,
+      signOut,
+      onAuthStateChanged,
+      setPersistence,
+      browserLocalPersistence
+    } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      getDoc,
+      setDoc,
+      updateDoc,
+      deleteDoc,
+      addDoc,
+      collection,
+      query,
+      orderBy,
+      onSnapshot,
+      serverTimestamp,
+      increment
+    } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
+
+    let app = null;
+    let auth = null;
+    let db = null;
+
+    if (isConfigured) {
+      app = initializeApp(FIREBASE_CONFIG);
+      auth = getAuth(app);
+      setPersistence(auth, browserLocalPersistence).catch(() => {});
+      db = getFirestore(app, FIRESTORE_DATABASE_ID);
+      getRedirectResult(auth).catch(() => {});
+    }
+
+    /* Catalog matching Android PlatformCatalog */
+    const PLATFORMS = [
+      { key: "youtube", labelAr: "يوتيوب", labelEn: "YouTube", color: "#FF0033", base: "https://youtube.com/@", icon: "▶" },
+      { key: "instagram", labelAr: "إنستغرام", labelEn: "Instagram", color: "#E1306C", base: "https://instagram.com/", icon: "◎" },
+      { key: "tiktok", labelAr: "تيك توك", labelEn: "TikTok", color: "#00F2EA", base: "https://tiktok.com/@", icon: "♪", darkText: true },
+      { key: "facebook", labelAr: "فيسبوك", labelEn: "Facebook", color: "#1877F2", base: "https://facebook.com/", icon: "f" },
+      { key: "threads", labelAr: "ثريدز", labelEn: "Threads", color: "#1F2937", base: "https://threads.net/@", icon: "@" },
+      { key: "x", labelAr: "X / تويتر", labelEn: "X / Twitter", color: "#111827", base: "https://x.com/", icon: "𝕏" },
+      { key: "snapchat", labelAr: "سناب شات", labelEn: "Snapchat", color: "#FFFC00", base: "https://snapchat.com/add/", icon: "👻", darkText: true },
+      { key: "linkedin", labelAr: "لينكدإن", labelEn: "LinkedIn", color: "#0A66C2", base: "https://linkedin.com/in/", icon: "in" },
+      { key: "whatsapp", labelAr: "واتساب", labelEn: "WhatsApp", color: "#25D366", base: "https://wa.me/", icon: "✆" },
+      { key: "telegram", labelAr: "تيليجرام", labelEn: "Telegram", color: "#26A5E4", base: "https://t.me/", icon: "✈" },
+      { key: "website", labelAr: "موقع إلكتروني", labelEn: "Website", color: "#6366F1", base: "https://", icon: "🌐" },
+      { key: "custom", labelAr: "رابط مخصص", labelEn: "Custom", color: "#818CF8", base: "https://", icon: "🔗" }
+    ];
+
+    const STUDIO_PLATFORMS = ["youtube", "facebook", "threads", "x", "instagram", "tiktok"];
+    const TARGET_MARKETS = [
+      { key: "global", ar: "عالمي", en: "Global" },
+      { key: "mena", ar: "الشرق الأوسط", en: "Middle East" },
+      { key: "gcc", ar: "الخليج العربي", en: "GCC" },
+      { key: "egypt", ar: "مصر", en: "Egypt" },
+      { key: "europe", ar: "أوروبا", en: "Europe" },
+      { key: "americas", ar: "الأمريكتان", en: "Americas" },
+      { key: "asia", ar: "آسيا", en: "Asia" }
+    ];
+
+    /* i18n */
+    const I18N = {
+      ar: {
+        appName: "رابطي",
+        loading: "جارٍ التحميل...",
+        configTitle: "يلزم إعداد Firebase Web Config",
+        configBody: "تم تجهيز تطبيق الويب وربطه بقاعدة البيانات ai-studio-android-88491682-6609-4362-98ae-1aad75f2149e. أضف قيم Web App API Key و App ID في أعلى ملف public/index.html من Firebase Console قبل النشر.",
+        signInTitle: "مركز روابطك الذكي على الويب",
+        signInSub: "سجّل الدخول بحساب Google لمزامنة روابطك وملفك مع تطبيق أندرويد مباشرةً.",
+        signInBtn: "تسجيل الدخول بحساب Google",
+        navHub: "الرابط",
+        navPlatforms: "المنصات",
+        navStudio: "الاستوديو",
+        navAnalytics: "الإحصائيات",
+        navAccount: "الحساب",
+        copyLink: "نسخ الرابط الموحد",
+        copied: "تم نسخ الرابط بنجاح",
+        share: "مشاركة",
+        qrCode: "رمز QR",
+        downloadQr: "تحميل صورة QR",
+        close: "إغلاق",
+        publicViews: "مشاهدات الرابط العام",
+        totalVisits: "إجمالي الزيارات",
+        activeLinks: "الروابط المفعلة",
+        featured: "مميز",
+        noLinks: "لا توجد روابط مفعّلة بعد.",
+        addFirstLink: "أضف أول منصة من تبويب المنصات.",
+        searchPlaceholder: "ابحث في منصاتك...",
+        addLink: "إضافة رابط",
+        editLink: "تعديل الرابط",
+        save: "حفظ",
+        cancel: "إلغاء",
+        delete: "حذف",
+        edit: "تعديل",
+        pin: "تثبيت",
+        unpin: "إلغاء التثبيت",
+        enable: "تفعيل",
+        disable: "إخفاء",
+        platformLabel: "المنصة",
+        titleLabel: "العنوان",
+        handleLabel: "المعرف / اسم المستخدم",
+        urlLabel: "الرابط الكامل",
+        subtitleLabel: "وصف قصير (اختياري)",
+        studioTitle: "استوديو تحليل المنافسين",
+        studioSub: "تقديرات واستراتيجيات نمو ذكية (ليست أرقاماً حية)",
+        choosePlatform: "اختر المنصة",
+        targetMarket: "السوق المستهدف",
+        competitorName: "اسم المنافس أو القناة (اختياري)",
+        nicheField: "المجال / التخصص",
+        optHandle: "المعرف (اختياري)",
+        autoDiscover: "اكتشف وحلّل المنافسين تلقائياً",
+        analyzeBtn: "تحليل وحفظ المنافس",
+        analyzeHint: "أدخل اسم المنافس أو المجال لتفعيل التحليل",
+        savedCompetitors: "التحليلات المحفوظة",
+        noCompetitors: "ابدأ بتحليل منافسيك عالمياً",
+        analyticsTitle: "ملخص الأداء والزيارات",
+        visitsByPlatform: "الزيارات حسب المنصة",
+        noAnalytics: "ستظهر الإحصائيات هنا عند زيارة روابطك.",
+        profileSettings: "بيانات الحساب والرابط العام",
+        displayName: "الاسم المعروض",
+        hubHandle: "معرف الرابط الموحد",
+        bioLabel: "نبذة عنك",
+        saveProfile: "حفظ التغييرات",
+        profileSaved: "تم حفظ الملف ومزامنة الرابط العام",
+        installTitle: "تثبيت رابطي كتطبيق على هاتفك",
+        iosSteps: "iPhone (Safari): اضغط زر المشاركة (⬆) ثم اختر «إضافة إلى الشاشة الرئيسية».",
+        androidSteps: "Android (Chrome): اضغط القائمة (⋮) ثم اختر «تثبيت التطبيق» أو «الإضافة إلى الشاشة الرئيسية».",
+        signOut: "تسجيل الخروج",
+        ipTitle: "حقوق الملكية الفكرية والتطوير",
+        ipRights: "جميع الحقوق محفوظة لـ SLP / ESLAM AMIN",
+        ipContact: "للتواصل وتفعيل الاشتراكات والدعم:",
+        publicNotFoundTitle: "لم يتم العثور على هذا الرابط",
+        publicNotFoundSub: "تأكد من كتابة المعرف بشكل صحيح أو أن صاحب الحساب فعّل المزامنة العامة.",
+        backHome: "افتح تطبيق رابطي",
+        createOwn: "أنشئ رابطك الموحد مجاناً",
+        kpiViews: "رفع المشاهدات",
+        kpiEngage: "رفع التفاعل",
+        kpiGaps: "فجوات المحتوى",
+        kpiGlobal: "الوصول العالمي"
+      },
+      en: {
+        appName: "Rabti",
+        loading: "Loading...",
+        configTitle: "Firebase Web Config Required",
+        configBody: "This PWA is wired to database ai-studio-android-88491682-6609-4362-98ae-1aad75f2149e. Paste your Web App apiKey and appId at the top of public/index.html from Firebase Console before deploying.",
+        signInTitle: "Your Unified Link Hub on the Web",
+        signInSub: "Sign in with Google to sync your links and profile with your Android app in real time.",
+        signInBtn: "Sign in with Google",
+        navHub: "Hub",
+        navPlatforms: "Platforms",
+        navStudio: "Studio",
+        navAnalytics: "Analytics",
+        navAccount: "Account",
+        copyLink: "Copy Unified Link",
+        copied: "Link copied to clipboard",
+        share: "Share",
+        qrCode: "QR Code",
+        downloadQr: "Download QR PNG",
+        close: "Close",
+        publicViews: "Public Hub Views",
+        totalVisits: "Total Visits",
+        activeLinks: "Active Links",
+        featured: "Pinned",
+        noLinks: "No active links yet.",
+        addFirstLink: "Add your first platform from the Platforms tab.",
+        searchPlaceholder: "Search your platforms...",
+        addLink: "Add Link",
+        editLink: "Edit Link",
+        save: "Save",
+        cancel: "Cancel",
+        delete: "Delete",
+        edit: "Edit",
+        pin: "Pin",
+        unpin: "Unpin",
+        enable: "Show",
+        disable: "Hide",
+        platformLabel: "Platform",
+        titleLabel: "Title",
+        handleLabel: "Handle / Username",
+        urlLabel: "Full URL",
+        subtitleLabel: "Short subtitle (optional)",
+        studioTitle: "Competitor Studio",
+        studioSub: "AI strategy estimates (not live scraped numbers)",
+        choosePlatform: "Choose Platform",
+        targetMarket: "Target Market",
+        competitorName: "Competitor or channel name (optional)",
+        nicheField: "Niche / Field",
+        optHandle: "Handle (optional)",
+        autoDiscover: "Auto-Discover & Analyze",
+        analyzeBtn: "Analyze & Save Competitor",
+        analyzeHint: "Enter a competitor name or niche to enable analysis",
+        savedCompetitors: "Saved Analyses",
+        noCompetitors: "Start analyzing your competitors globally",
+        analyticsTitle: "Performance & Visits",
+        visitsByPlatform: "Visits by Platform",
+        noAnalytics: "Analytics will appear here as visitors tap your links.",
+        profileSettings: "Profile & Public Hub Handle",
+        displayName: "Display Name",
+        hubHandle: "Unified Hub Handle",
+        bioLabel: "Bio",
+        saveProfile: "Save Changes",
+        profileSaved: "Profile saved & public hub synced",
+        installTitle: "Install Rabti as an App",
+        iosSteps: "iPhone (Safari): Tap Share (⬆) then select 'Add to Home Screen'.",
+        androidSteps: "Android (Chrome): Tap Menu (⋮) then select 'Install app' or 'Add to Home screen'.",
+        signOut: "Sign Out",
+        ipTitle: "Intellectual Property & Developer",
+        ipRights: "All rights reserved to SLP / ESLAM AMIN",
+        ipContact: "Support & subscription activation:",
+        publicNotFoundTitle: "Hub not found",
+        publicNotFoundSub: "Please verify the handle or ensure the owner synced their public hub.",
+        backHome: "Open Rabti App",
+        createOwn: "Create your own unified link",
+        kpiViews: "Boost Views",
+        kpiEngage: "Boost Engagement",
+        kpiGaps: "Content Gaps",
+        kpiGlobal: "Global Reach"
+      }
+    };
+
+    /* State */
+    const state = {
+      lang: localStorage.getItem("rabti_lang") || "ar",
+      theme: localStorage.getItem("rabti_theme") || "dark",
+      tab: "hub",
+      user: null,
+      authReady: false,
+      profile: null,
+      links: [],
+      competitors: [],
+      publicViews: 0,
+      search: "",
+      studioPlatform: "youtube",
+      studioMarket: "global",
+      studioName: "",
+      studioNiche: "",
+      studioHandle: "",
+      unsubs: [],
+      publicModeHandle: detectPublicHandle()
+    };
+
+    function detectPublicHandle() {
+      const path = window.location.pathname || "/";
+      if (path.startsWith("/@") && path.length > 2) {
+        return decodeURIComponent(path.slice(2).split("/")[0]).trim().toLowerCase();
+      }
+      const params = new URLSearchParams(window.location.search);
+      const qHub = params.get("hub");
+      if (qHub) return qHub.trim().replace(/^@/, "").toLowerCase();
+      return null;
+    }
+
+    function t(key) {
+      return (I18N[state.lang] && I18N[state.lang][key]) || I18N.ar[key] || key;
+    }
+
+    function applyLocaleAndTheme() {
+      document.documentElement.lang = state.lang;
+      document.documentElement.dir = state.lang === "ar" ? "rtl" : "ltr";
+      document.documentElement.setAttribute("data-theme", state.theme);
+      document.getElementById("brandName").textContent = t("appName");
+      document.getElementById("langToggleBtn").textContent = state.lang === "ar" ? "EN" : "ع";
+      document.getElementById("metaThemeColor").setAttribute(
+        "content",
+        state.theme === "dark" ? "#0B0E1D" : "#F4F6FB"
+      );
+      document.title = state.lang === "ar" ? "رابطي · مركز روابطك" : "Rabti · Link Hub";
+    }
+
+    function toast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(() => el.classList.add("hidden"), 2800);
+    }
+
+    function safeUrl(raw) {
+      if (!raw || typeof raw !== "string") return "";
+      const trimmed = raw.trim();
+      if (/^(https:\/\/|http:\/\/|mailto:|tel:)/i.test(trimmed)) return trimmed;
+      return "";
+    }
+
+    function findPlatform(key) {
+      return PLATFORMS.find((p) => p.key === key) || PLATFORMS[PLATFORMS.length - 1];
+    }
+
+    function detectPlatformFromUrl(url) {
+      const lower = (url || "").toLowerCase();
+      if (lower.includes("youtube.com") || lower.includes("youtu.be")) return "youtube";
+      if (lower.includes("instagram.com")) return "instagram";
+      if (lower.includes("tiktok.com")) return "tiktok";
+      if (lower.includes("facebook.com") || lower.includes("fb.com")) return "facebook";
+      if (lower.includes("threads.net")) return "threads";
+      if (lower.includes("x.com") || lower.includes("twitter.com")) return "x";
+      if (lower.includes("snapchat.com")) return "snapchat";
+      if (lower.includes("linkedin.com")) return "linkedin";
+      if (lower.includes("wa.me") || lower.includes("whatsapp.com")) return "whatsapp";
+      if (lower.includes("t.me") || lower.includes("telegram.me")) return "telegram";
+      return null;
+    }
+
+    function sanitizeHandle(raw) {
+      return (raw || "")
+        .trim()
+        .replace(/^@+/, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9._-]/g, "")
+        .slice(0, 40);
+    }
+
+    function getUnifiedUrl(handle) {
+      const clean = sanitizeHandle(handle || "user") || "user";
+      return `${window.location.origin}/@${clean}`;
+    }
+
+    function clearEl(node) {
+      while (node.firstChild) node.removeChild(node.firstChild);
+    }
+
+    function h(tag, attrs = {}, children = []) {
+      const el = document.createElement(tag);
+      for (const [k, v] of Object.entries(attrs || {})) {
+        if (v === null || v === undefined || v === false) continue;
+        if (k === "class") el.className = v;
+        else if (k === "style" && typeof v === "object") Object.assign(el.style, v);
+        else if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2).toLowerCase(), v);
+        else if (k === "disabled" && v) el.disabled = true;
+        else el.setAttribute(k, v === true ? "" : String(v));
+      }
+      const list = Array.isArray(children) ? children : [children];
+      for (const child of list) {
+        if (child === null || child === undefined || child === false) continue;
+        if (child instanceof Node) el.appendChild(child);
+        else el.appendChild(document.createTextNode(String(child)));
+      }
+      return el;
+    }
+
+    function svgIcon(pathMarkup, size = 20) {
+      const wrap = document.createElement("span");
+      wrap.style.display = "inline-flex";
+      wrap.style.alignItems = "center";
+      wrap.style.justifyContent = "center";
+      wrap.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${pathMarkup}</svg>`;
+      return wrap.firstChild;
+    }
+
+    const ICONS = {
+      hub: `<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>`,
+      platforms: `<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>`,
+      studio: `<path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z"/>`,
+      analytics: `<path d="M3 3v18h18"/><path d="M7 16v-5"/><path d="M12 16V8"/><path d="M17 16v-8"/>`,
+      account: `<circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>`,
+      copy: `<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>`,
+      qr: `<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v.01M17 20h3v-3"/>`,
+      share: `<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.59 13.51l6.83 3.98M15.41 6.51l-6.82 3.98"/>`,
+      plus: `<path d="M12 5v14M5 12h14"/>`,
+      ext: `<path d="M15 3h6v6M10 14L21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>`,
+      star: `<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>`
+    };
+
+    /* Public Hub Sync Helper (matches Android LinkHubRepository strictly) */
+    async function syncPublicHub(previousHandle = null) {
+      if (!db || !state.user || !state.profile) return;
+      try {
+        const cleanHandle = sanitizeHandle(state.profile.hubHandle);
+        if (cleanHandle.length < 2) return;
+        const activeLinks = state.links
+          .filter((l) => l.active && safeUrl(l.url))
+          .slice(0, 50)
+          .map((l) => ({
+            id: String(l.id || "").slice(0, 128),
+            platformKey: String(l.platformKey || "custom").slice(0, 40),
+            title: String(l.title || "Link").slice(0, 60),
+            handle: String(l.handle || "").slice(0, 80),
+            url: safeUrl(l.url).slice(0, 500),
+            subtitle: String(l.subtitle || "").slice(0, 120),
+            colorHex: /^#[0-9A-Fa-f]{6}$/.test(l.colorHex || "") ? l.colorHex : "#818CF8",
+            featured: Boolean(l.featured),
+            sortOrder: Math.max(0, Math.min(10000, Number(l.sortOrder || 0))),
+            active: true
+          }));
+
+        const payload = {
+          userId: state.user.uid,
+          displayName: String(state.profile.displayName || "رابطي").slice(0, 80),
+          hubHandle: cleanHandle,
+          bio: String(state.profile.bio || "").slice(0, 280),
+          links: activeLinks,
+          updatedAt: serverTimestamp()
+        };
+        if (state.profile.photoUrl) {
+          payload.photoUrl = String(state.profile.photoUrl).slice(0, 500);
+        }
+        await setDoc(doc(db, "publicHubs", cleanHandle), payload, { merge: true });
+
+        const oldHandle = sanitizeHandle(previousHandle);
+        if (oldHandle.length >= 2 && oldHandle !== cleanHandle) {
+          try {
+            const oldRef = doc(db, "publicHubs", oldHandle);
+            const oldSnap = await getDoc(oldRef);
+            if (oldSnap.exists() && oldSnap.data().userId === state.user.uid) {
+              await deleteDoc(oldRef);
+            }
+          } catch (_) {}
+        }
+      } catch (err) {
+        console.warn("publicHub sync skipped:", err?.message || err);
+      }
+    }
+
+    /* Avatar Component */
+    function buildAvatar(name, photoUrl) {
+      const box = h("div", { class: "avatar" });
+      const cleanPhoto = safeUrl(photoUrl);
+      if (cleanPhoto) {
+        const img = h("img", { src: cleanPhoto, alt: name || "avatar", referrerpolicy: "no-referrer" });
+        img.addEventListener("error", () => {
+          clearEl(box);
+          box.textContent = (name || "ر").trim().charAt(0).toUpperCase() || "ر";
+        });
+        box.appendChild(img);
+      } else {
+        box.textContent = (name || "ر").trim().charAt(0).toUpperCase() || "ر";
+      }
+      return box;
+    }
+
+    /* QR Code Modal */
+    function openQrModal(url, title) {
+      const root = document.getElementById("modalRoot");
+      clearEl(root);
+      root.classList.remove("hidden");
+
+      const qrContainer = h("div", { class: "qr-box" });
+      let canvasRef = null;
+
+      try {
+        if (typeof window.qrcode === "function") {
+          const qr = window.qrcode(0, "M");
+          qr.addData(url);
+          qr.make();
+          const count = qr.getModuleCount();
+          const cellSize = Math.max(5, Math.floor(220 / count));
+          const margin = 12;
+          const size = count * cellSize + margin * 2;
+          canvasRef = h("canvas", { width: size, height: size });
+          const ctx = canvasRef.getContext("2d");
+          ctx.fillStyle = "#FFFFFF";
+          ctx.fillRect(0, 0, size, size);
+          ctx.fillStyle = "#0B0E1D";
+          for (let r = 0; r < count; r++) {
+            for (let c = 0; c < count; c++) {
+              if (qr.isDark(r, c)) {
+                ctx.fillRect(margin + c * cellSize, margin + r * cellSize, cellSize, cellSize);
+              }
+            }
+          }
+          qrContainer.appendChild(canvasRef);
+        } else {
+          qrContainer.appendChild(h("p", { style: { color: "#0B0E1D", padding: "12px", margin: "0" } }, url));
+        }
+      } catch (_) {
+        qrContainer.appendChild(h("p", { style: { color: "#0B0E1D", padding: "12px", margin: "0" } }, url));
+      }
+
+      const close = () => {
+        root.classList.add("hidden");
+        clearEl(root);
+      };
+
+      const backdrop = h("div", { class: "modal-backdrop", onclick: (e) => { if (e.target === backdrop) close(); } }, [
+        h("div", { class: "modal-sheet", style: { textAlign: "center" } }, [
+          h("h3", { style: { margin: "0", fontSize: "18px" } }, title || t("qrCode")),
+          h("div", { class: "tiny", dir: "ltr" }, url),
+          qrContainer,
+          h("div", { class: "row", style: { justifyContent: "center" } }, [
+            canvasRef ? h("button", {
+              class: "btn btn-primary",
+              onclick: () => {
+                const a = document.createElement("a");
+                a.href = canvasRef.toDataURL("image/png");
+                a.download = `rabti-qr.png`;
+                a.click();
+              }
+            }, t("downloadQr")) : null,
+            h("button", { class: "btn btn-ghost", onclick: close }, t("close"))
+          ])
+        ])
+      ]);
+      root.appendChild(backdrop);
+    }
+
+    /* Add/Edit Link Modal */
+    function openLinkModal(existing = null) {
+      const root = document.getElementById("modalRoot");
+      clearEl(root);
+      root.classList.remove("hidden");
+
+      const close = () => {
+        root.classList.add("hidden");
+        clearEl(root);
+      };
+
+      let selectedKey = existing ? existing.platformKey : "youtube";
+      const platSelect = h("select", { class: "select" },
+        PLATFORMS.map((p) => {
+          const opt = h("option", { value: p.key }, state.lang === "ar" ? p.labelAr : p.labelEn);
+          if (p.key === selectedKey) opt.selected = true;
+          return opt;
+        })
+      );
+      const titleInput = h("input", { class: "input", type: "text", dir: "auto", value: existing?.title || "", placeholder: state.lang === "ar" ? "يوتيوب الرسمي" : "Official YouTube" });
+      const handleInput = h("input", { class: "input", type: "text", dir: "ltr", value: existing?.handle || "", placeholder: "@username" });
+      const urlInput = h("input", { class: "input", type: "url", dir: "ltr", value: existing?.url || "", placeholder: "https://youtube.com/@username" });
+      const subInput = h("input", { class: "input", type: "text", dir: "auto", value: existing?.subtitle || "", placeholder: state.lang === "ar" ? "فيديوهات أسبوعية" : "Weekly videos" });
+
+      platSelect.addEventListener("change", () => {
+        selectedKey = platSelect.value;
+        const p = findPlatform(selectedKey);
+        if (!titleInput.value.trim()) titleInput.value = state.lang === "ar" ? p.labelAr : p.labelEn;
+      });
+
+      urlInput.addEventListener("input", () => {
+        const detected = detectPlatformFromUrl(urlInput.value);
+        if (detected) {
+          selectedKey = detected;
+          platSelect.value = detected;
+        }
+      });
+
+      const saveBtn = h("button", {
+        class: "btn btn-primary btn-block",
+        onclick: async () => {
+          const p = findPlatform(selectedKey);
+          const cleanTitle = titleInput.value.trim() || (state.lang === "ar" ? p.labelAr : p.labelEn);
+          const cleanHandle = handleInput.value.trim();
+          let candidateUrl = urlInput.value.trim();
+          if (!candidateUrl && cleanHandle) {
+            candidateUrl = p.base + cleanHandle.replace(/^@+/, "");
+          }
+          if (candidateUrl && !/^(https:\/\/|http:\/\/|mailto:|tel:)/i.test(candidateUrl)) {
+            candidateUrl = "https://" + candidateUrl;
+          }
+          const finalUrl = safeUrl(candidateUrl);
+          if (!finalUrl) {
+            toast(state.lang === "ar" ? "يرجى إدخال رابط صحيح يبدأ بـ https://" : "Please enter a valid https:// URL");
+            return;
+          }
+
+          saveBtn.disabled = true;
+          try {
+            const linksCol = collection(db, "users", state.user.uid, "links");
+            if (existing) {
+              await updateDoc(doc(linksCol, existing.id), {
+                platformKey: p.key,
+                title: cleanTitle.slice(0, 60),
+                handle: cleanHandle.slice(0, 80),
+                url: finalUrl.slice(0, 500),
+                subtitle: subInput.value.trim().slice(0, 120),
+                colorHex: p.color,
+                customPlatform: p.key === "custom",
+                updatedAt: serverTimestamp()
+              });
+            } else {
+              await addDoc(linksCol, {
+                userId: state.user.uid,
+                platformKey: p.key,
+                title: cleanTitle.slice(0, 60),
+                handle: cleanHandle.slice(0, 80),
+                url: finalUrl.slice(0, 500),
+                subtitle: subInput.value.trim().slice(0, 120),
+                colorHex: p.color,
+                customPlatform: p.key === "custom",
+                active: true,
+                featured: false,
+                sortOrder: state.links.length + 1,
+                visitCount: 0,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp()
+              });
+            }
+            close();
+            toast(state.lang === "ar" ? "تم حفظ الرابط ومزامنته" : "Link saved & synced");
+            setTimeout(() => syncPublicHub(), 350);
+          } catch (err) {
+            saveBtn.disabled = false;
+            toast(err?.message || "Error");
+          }
+        }
+      }, t("save"));
+
+      const backdrop = h("div", { class: "modal-backdrop", onclick: (e) => { if (e.target === backdrop) close(); } }, [
+        h("div", { class: "modal-sheet" }, [
+          h("div", { class: "section-title" }, [
+            h("span", {}, existing ? t("editLink") : t("addLink")),
+            h("button", { class: "btn btn-ghost btn-sm", onclick: close }, t("cancel"))
+          ]),
+          h("div", { class: "field" }, [h("label", {}, t("platformLabel")), platSelect]),
+          h("div", { class: "field" }, [h("label", {}, t("urlLabel")), urlInput]),
+          h("div", { class: "grid-2" }, [
+            h("div", { class: "field" }, [h("label", {}, t("titleLabel")), titleInput]),
+            h("div", { class: "field" }, [h("label", {}, t("optHandle")), handleInput])
+          ]),
+          h("div", { class: "field" }, [h("label", {}, t("subtitleLabel")), subInput]),
+          saveBtn
+        ])
+      ]);
+      root.appendChild(backdrop);
+    }
+
+    /* Intellectual Property Card */
+    function buildIpCard() {
+      return h("div", { class: "ip-card" }, [
+        h("div", { style: { fontWeight: "800", fontSize: "14px", color: "var(--primary)" } }, t("ipTitle")),
+        h("div", { style: { fontSize: "13px", fontWeight: "700" } }, t("ipRights")),
+        h("div", { class: "tiny" }, t("ipContact")),
+        h("div", { class: "row-wrap", dir: "ltr", style: { justifyContent: state.lang === "ar" ? "flex-end" : "flex-start" } }, [
+          h("a", { class: "btn btn-ghost btn-sm", href: "tel:+201554941382" }, "🇪🇬 +201554941382"),
+          h("a", { class: "btn btn-ghost btn-sm", href: "tel:+96876421708" }, "🇴🇲 +96876421708")
+        ])
+      ]);
+    }
+
+    /* Public Link Card */
+    function buildPublicLinkCard(link, onClickTrack = null) {
+      const p = findPlatform(link.platformKey);
+      const url = safeUrl(link.url);
+      if (!url) return null;
+      const dotColor = /^#[0-9A-Fa-f]{6}$/.test(link.colorHex || "") ? link.colorHex : p.color;
+      return h("a", {
+        class: `link-card ${link.featured ? "featured" : ""}`,
+        href: url,
+        target: "_blank",
+        rel: "noopener noreferrer",
+        onclick: () => { if (onClickTrack) onClickTrack(link); }
+      }, [
+        h("div", {
+          class: "plat-dot",
+          style: { background: dotColor, color: p.darkText ? "#0B0E1D" : "#FFFFFF" }
+        }, p.icon),
+        h("div", { class: "link-meta" }, [
+          h("div", { class: "link-title" }, [
+            link.title || (state.lang === "ar" ? p.labelAr : p.labelEn),
+            link.featured ? h("span", { class: "badge badge-info" }, t("featured")) : null
+          ]),
+          h("div", { class: "link-sub", dir: link.subtitle ? "auto" : "ltr" }, link.subtitle || link.handle || url.replace(/^https?:\/\//, ""))
+        ]),
+        svgIcon(ICONS.ext, 18)
+      ]);
+    }
+
+    /* Render Bottom Navigation */
+    function renderBottomNav(show) {
+      const nav = document.getElementById("bottomNav");
+      const inner = document.getElementById("bottomNavInner");
+      if (!show) {
+        nav.classList.add("hidden");
+        return;
+      }
+      nav.classList.remove("hidden");
+      clearEl(inner);
+      const items = [
+        { key: "hub", label: t("navHub"), icon: ICONS.hub },
+        { key: "platforms", label: t("navPlatforms"), icon: ICONS.platforms },
+        { key: "studio", label: t("navStudio"), icon: ICONS.studio },
+        { key: "analytics", label: t("navAnalytics"), icon: ICONS.analytics },
+        { key: "account", label: t("navAccount"), icon: ICONS.account }
+      ];
+      for (const item of items) {
+        inner.appendChild(h("button", {
+          class: `nav-item ${state.tab === item.key ? "active" : ""}`,
+          onclick: () => {
+            state.tab = item.key;
+            renderApp();
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }
+        }, [svgIcon(item.icon, 21), h("span", {}, item.label)]));
+      }
+    }
+
+    /* Config Missing Banner */
+    function buildConfigBanner() {
+      if (isConfigured) return null;
+      return h("div", { class: "banner-warn" }, [
+        h("strong", {}, t("configTitle") + ": "),
+        h("span", {}, t("configBody"))
+      ]);
+    }
+
+    /* Render Public Viewer Mode (/@handle) */
+    async function renderPublicViewer(handle) {
+      const shell = document.getElementById("appShell");
+      shell.classList.add("public-mode");
+      renderBottomNav(false);
+      const main = document.getElementById("mainContent");
+      clearEl(main);
+
+      if (!isConfigured || !db) {
+        main.appendChild(buildConfigBanner());
+        main.appendChild(h("div", { class: "center-screen" }, [
+          h("h2", { style: { margin: "0" } }, `@${handle}`),
+          h("p", { class: "muted" }, t("publicNotFoundSub")),
+          h("a", { class: "btn btn-primary", href: "/" }, t("backHome"))
+        ]));
+        return;
+      }
+
+      main.appendChild(h("div", { class: "center-screen" }, [
+        h("div", { class: "spinner" }),
+        h("p", { class: "muted" }, t("loading"))
+      ]));
+
+      try {
+        const ref = doc(db, "publicHubs", handle);
+        const snap = await getDoc(ref);
+        clearEl(main);
+
+        if (!snap.exists()) {
+          main.appendChild(h("div", { class: "center-screen" }, [
+            h("div", { style: { fontSize: "44px" } }, "🔗"),
+            h("h2", { style: { margin: "0" } }, t("publicNotFoundTitle")),
+            h("p", { class: "muted" }, t("publicNotFoundSub")),
+            h("a", { class: "btn btn-primary", href: "/" }, t("backHome"))
+          ]));
+          return;
+        }
+
+        const data = snap.data();
+        const viewKey = `rabti_viewed_${handle}`;
+        if (!sessionStorage.getItem(viewKey)) {
+          sessionStorage.setItem(viewKey, "1");
+          updateDoc(ref, { publicViews: increment(1) }).catch(() => {});
+        }
+
+        const url = getUnifiedUrl(data.hubHandle || handle);
+        main.appendChild(h("div", { class: "card hero" }, [
+          buildAvatar(data.displayName, data.photoUrl),
+          h("h1", {}, data.displayName || handle),
+          h("span", { class: "handle-pill" }, `@${data.hubHandle || handle}`),
+          data.bio ? h("p", { class: "bio" }, data.bio) : null,
+          h("div", { class: "row-wrap", style: { justifyContent: "center", marginTop: "6px" } }, [
+            h("button", {
+              class: "btn btn-secondary btn-sm",
+              onclick: () => openQrModal(url, data.displayName)
+            }, [svgIcon(ICONS.qr, 16), t("qrCode")]),
+            h("button", {
+              class: "btn btn-ghost btn-sm",
+              onclick: async () => {
+                try { await navigator.clipboard.writeText(url); toast(t("copied")); } catch (_) { toast(url); }
+              }
+            }, [svgIcon(ICONS.copy, 16), t("copyLink")])
+          ])
+        ]));
+
+        const links = Array.isArray(data.links)
+          ? [...data.links].filter((l) => l && l.active !== false).sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || (a.sortOrder || 0) - (b.sortOrder || 0))
+          : [];
+
+        const listCard = h("div", { class: "card", style: { display: "flex", flexDirection: "column", gap: "10px" } });
+        if (links.length === 0) {
+          listCard.appendChild(h("p", { class: "muted", style: { textAlign: "center", margin: "12px 0" } }, t("noLinks")));
+        } else {
+          for (const l of links) {
+            const card = buildPublicLinkCard(l);
+            if (card) listCard.appendChild(card);
+          }
+        }
+        main.appendChild(listCard);
+
+        main.appendChild(h("div", { style: { textAlign: "center", marginTop: "8px" } }, [
+          h("a", { class: "btn btn-ghost btn-sm", href: "/" }, t("createOwn"))
+        ]));
+      } catch (err) {
+        clearEl(main);
+        main.appendChild(h("div", { class: "center-screen" }, [
+          h("h2", { style: { margin: "0" } }, t("publicNotFoundTitle")),
+          h("p", { class: "muted" }, err?.message || t("publicNotFoundSub")),
+          h("a", { class: "btn btn-primary", href: "/" }, t("backHome"))
+        ]));
+      }
+    }
+
+    /* Sign-In Screen */
+    function renderAuthScreen(main) {
+      renderBottomNav(false);
+      if (!isConfigured) main.appendChild(buildConfigBanner());
+
+      main.appendChild(h("div", { class: "card hero", style: { marginTop: "12px", padding: "30px 20px" } }, [
+        h("img", { src: "/icons/icon-192.png", alt: "رابطي", style: { width: "84px", height: "84px", borderRadius: "22px", border: "2px solid var(--primary)", boxShadow: "0 10px 30px rgba(129,140,248,0.35)" } }),
+        h("h1", {}, t("signInTitle")),
+        h("p", { class: "bio" }, t("signInSub")),
+        h("button", {
+          class: "btn btn-primary btn-block",
+          style: { marginTop: "8px" },
+          disabled: !isConfigured,
+          onclick: async () => {
+            if (!auth) return;
+            const provider = new GoogleAuthProvider();
+            provider.setCustomParameters({ prompt: "select_account" });
+            try {
+              await signInWithPopup(auth, provider);
+            } catch (err) {
+              if (err?.code === "auth/popup-blocked" || err?.code === "auth/operation-not-supported-in-this-environment") {
+                await signInWithRedirect(auth, provider);
+              } else {
+                toast(err?.message || "Sign-in failed");
+              }
+            }
+          }
+        }, t("signInBtn"))
+      ]));
+
+      main.appendChild(h("div", { class: "card" }, [
+        h("div", { class: "section-title" }, t("installTitle")),
+        h("div", { class: "card-soft", style: { marginBottom: "8px", fontSize: "13px", lineHeight: "1.6" } }, t("iosSteps")),
+        h("div", { class: "card-soft", style: { fontSize: "13px", lineHeight: "1.6" } }, t("androidSteps"))
+      ]));
+
+      main.appendChild(buildIpCard());
+    }
+
+    /* Tab 1: Hub */
+    function renderHubTab(main) {
+      const p = state.profile || {};
+      const handle = sanitizeHandle(p.hubHandle || "");
+      const unifiedUrl = getUnifiedUrl(handle);
+
+      main.appendChild(h("div", { class: "card hero" }, [
+        buildAvatar(p.displayName || state.user?.displayName, p.photoUrl || state.user?.photoURL),
+        h("h1", {}, p.displayName || state.user?.displayName || t("appName")),
+        handle ? h("span", { class: "handle-pill" }, `@${handle}`) : null,
+        p.bio ? h("p", { class: "bio" }, p.bio) : null,
+        h("div", { class: "row-wrap", style: { justifyContent: "center", marginTop: "8px" } }, [
+          h("button", {
+            class: "btn btn-primary btn-sm",
+            onclick: async () => {
+              try {
+                await navigator.clipboard.writeText(unifiedUrl);
+                toast(t("copied"));
+              } catch (_) {
+                toast(unifiedUrl);
+              }
+            }
+          }, [svgIcon(ICONS.copy, 16), t("copyLink")]),
+          h("button", {
+            class: "btn btn-secondary btn-sm",
+            onclick: () => openQrModal(unifiedUrl, p.displayName)
+          }, [svgIcon(ICONS.qr, 16), t("qrCode")]),
+          navigator.share ? h("button", {
+            class: "btn btn-ghost btn-sm",
+            onclick: () => navigator.share({ title: p.displayName || t("appName"), url: unifiedUrl }).catch(() => {})
+          }, [svgIcon(ICONS.share, 16), t("share")]) : null
+        ])
+      ]));
+
+      const activeLinks = state.links
+        .filter((l) => l.active)
+        .sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || (a.sortOrder || 0) - (b.sortOrder || 0));
+
+      const card = h("div", { class: "card", style: { display: "flex", flexDirection: "column", gap: "10px" } }, [
+        h("div", { class: "section-title" }, [
+          h("span", {}, `${t("activeLinks")} (${activeLinks.length})`),
+          h("button", { class: "btn btn-secondary btn-sm", onclick: () => openLinkModal() }, [svgIcon(ICONS.plus, 15), t("addLink")])
+        ])
+      ]);
+
+      if (activeLinks.length === 0) {
+        card.appendChild(h("div", { class: "card-soft", style: { textAlign: "center" } }, [
+          h("div", { style: { fontWeight: "700", marginBottom: "4px" } }, t("noLinks")),
+          h("div", { class: "tiny" }, t("addFirstLink"))
+        ]));
+      } else {
+        for (const link of activeLinks) {
+          const el = buildPublicLinkCard(link);
+          if (el) card.appendChild(el);
+        }
+      }
+      main.appendChild(card);
+    }
+
+    /* Tab 2: Platforms CRUD */
+    function renderPlatformsTab(main) {
+      const searchInput = h("input", {
+        class: "input",
+        type: "search",
+        dir: "auto",
+        value: state.search,
+        placeholder: t("searchPlaceholder")
+      });
+      searchInput.addEventListener("input", () => {
+        state.search = searchInput.value;
+        renderPlatformsList();
+      });
+
+      main.appendChild(h("div", { class: "card", style: { display: "flex", flexDirection: "column", gap: "10px" } }, [
+        h("div", { class: "section-title" }, [
+          h("span", {}, t("navPlatforms")),
+          h("button", { class: "btn btn-primary btn-sm", onclick: () => openLinkModal() }, [svgIcon(ICONS.plus, 15), t("addLink")])
+        ]),
+        searchInput
+      ]));
+
+      const listContainer = h("div", { style: { display: "flex", flexDirection: "column", gap: "10px" } });
+      main.appendChild(listContainer);
+
+      function renderPlatformsList() {
+        clearEl(listContainer);
+        const q = (state.search || "").trim().toLowerCase();
+        const filtered = state.links.filter((l) =>
+          !q ||
+          (l.title || "").toLowerCase().includes(q) ||
+          (l.handle || "").toLowerCase().includes(q) ||
+          (l.platformKey || "").toLowerCase().includes(q)
+        );
+        if (filtered.length === 0) {
+          listContainer.appendChild(h("div", { class: "card", style: { textAlign: "center" } }, [
+            h("p", { class: "muted", style: { margin: "6px 0" } }, t("noLinks"))
+          ]));
+          return;
+        }
+        for (const l of filtered) {
+          const p = findPlatform(l.platformKey);
+          const dotColor = /^#[0-9A-Fa-f]{6}$/.test(l.colorHex || "") ? l.colorHex : p.color;
+          listContainer.appendChild(h("div", { class: "manage-item" }, [
+            h("div", { class: "row" }, [
+              h("div", { class: "plat-dot", style: { background: dotColor, color: p.darkText ? "#0B0E1D" : "#FFFFFF" } }, p.icon),
+              h("div", { class: "link-meta" }, [
+                h("div", { class: "link-title" }, [
+                  l.title || p.labelAr,
+                  l.featured ? h("span", { class: "badge badge-info" }, t("featured")) : null,
+                  !l.active ? h("span", { class: "badge badge-muted" }, state.lang === "ar" ? "مخفي" : "Hidden") : null
+                ]),
+                h("div", { class: "link-sub", dir: "ltr" }, l.handle || l.url)
+              ]),
+              h("div", { class: "tiny", style: { fontWeight: "800" } }, `${Number(l.visitCount || 0)} 👁`)
+            ]),
+            h("div", { class: "manage-actions" }, [
+              h("button", {
+                class: "btn btn-ghost btn-sm",
+                onclick: async () => {
+                  await updateDoc(doc(db, "users", state.user.uid, "links", l.id), { featured: !l.featured, updatedAt: serverTimestamp() });
+                  setTimeout(() => syncPublicHub(), 300);
+                }
+              }, [svgIcon(ICONS.star, 14), l.featured ? t("unpin") : t("pin")]),
+              h("button", {
+                class: "btn btn-ghost btn-sm",
+                onclick: async () => {
+                  await updateDoc(doc(db, "users", state.user.uid, "links", l.id), { active: !l.active, updatedAt: serverTimestamp() });
+                  setTimeout(() => syncPublicHub(), 300);
+                }
+              }, l.active ? t("disable") : t("enable")),
+              h("button", { class: "btn btn-secondary btn-sm", onclick: () => openLinkModal(l) }, t("edit")),
+              h("button", {
+                class: "btn btn-danger btn-sm",
+                onclick: async () => {
+                  await deleteDoc(doc(db, "users", state.user.uid, "links", l.id));
+                  setTimeout(() => syncPublicHub(), 300);
+                }
+              }, t("delete"))
+            ])
+          ]));
+        }
+      }
+      renderPlatformsList();
+    }
+
+    /* Tab 3: Studio (3x2 platform grid, wrapped target market chips, equal-height niche+handle) */
+    function renderStudioTab(main) {
+      const canAnalyze = () => (state.studioName.trim().length > 0 || state.studioNiche.trim().length > 0);
+
+      const platGrid = h("div", { class: "grid-3x2" }, STUDIO_PLATFORMS.map((key) => {
+        const p = findPlatform(key);
+        const btn = h("button", {
+          type: "button",
+          class: `chip ${state.studioPlatform === key ? "active" : ""}`,
+          onclick: () => { state.studioPlatform = key; renderApp(); }
+        }, [h("span", {}, p.icon), h("span", {}, state.lang === "ar" ? p.labelAr : p.labelEn)]);
+        return btn;
+      }));
+
+      const marketWrap = h("div", { class: "row-wrap" }, TARGET_MARKETS.map((m) =>
+        h("button", {
+          type: "button",
+          class: `chip ${state.studioMarket === m.key ? "active" : ""}`,
+          onclick: () => { state.studioMarket = m.key; renderApp(); }
+        }, state.lang === "ar" ? m.ar : m.en)
+      ));
+
+      const nameInput = h("input", {
+        class: "input",
+        type: "text",
+        dir: "auto",
+        value: state.studioName,
+        placeholder: state.lang === "ar" ? "مثال: قناة تقنية عالمية" : "e.g. Global Tech Channel"
+      });
+      const nicheInput = h("input", {
+        class: "input",
+        type: "text",
+        dir: "auto",
+        value: state.studioNiche,
+        placeholder: state.lang === "ar" ? "التقنية والذكاء الاصطناعي" : "Tech & AI"
+      });
+      const handleInput = h("input", {
+        class: "input",
+        type: "text",
+        dir: "ltr",
+        value: state.studioHandle,
+        placeholder: "@handle"
+      });
+
+      const analyzeBtn = h("button", {
+        class: "btn btn-primary btn-block",
+        disabled: !canAnalyze(),
+        onclick: () => saveCompetitorStrategy(false)
+      }, t("analyzeBtn"));
+
+      const hintEl = h("div", {
+        class: "tiny",
+        style: { textAlign: "center", display: canAnalyze() ? "none" : "block" }
+      }, t("analyzeHint"));
+
+      const syncBtnState = () => {
+        analyzeBtn.disabled = !canAnalyze();
+        hintEl.style.display = canAnalyze() ? "none" : "block";
+      };
+
+      nameInput.addEventListener("input", () => { state.studioName = nameInput.value; syncBtnState(); });
+      nicheInput.addEventListener("input", () => { state.studioNiche = nicheInput.value; syncBtnState(); });
+      handleInput.addEventListener("input", () => { state.studioHandle = handleInput.value; });
+
+      async function saveCompetitorStrategy(autoMode) {
+        if (!db || !state.user) return;
+        const p = findPlatform(state.studioPlatform);
+        const m = TARGET_MARKETS.find((x) => x.key === state.studioMarket) || TARGET_MARKETS[0];
+        const niche = state.studioNiche.trim() || state.profile?.bio?.slice(0, 50) || (state.lang === "ar" ? "صناعة المحتوى" : "Content Creation");
+        const compName = autoMode
+          ? (state.lang === "ar" ? `نموذج منافس · ${niche.slice(0, 28)}` : `Benchmark · ${niche.slice(0, 28)}`)
+          : (state.studioName.trim() || `${niche} · ${state.lang === "ar" ? p.labelAr : p.labelEn}`);
+        const marketLabel = state.lang === "ar" ? m.ar : m.en;
+
+        const payload = {
+          userId: state.user.uid,
+          name: compName.slice(0, 80),
+          platformKey: p.key,
+          region: marketLabel.slice(0, 60),
+          niche: niche.slice(0, 80),
+          handle: sanitizeHandle(state.studioHandle).slice(0, 80),
+          followersEstimate: state.lang === "ar" ? "تقدير استراتيجي" : "Strategy estimate",
+          postingFrequency: state.lang === "ar" ? "3-5 منشورات أسبوعياً" : "3-5 posts weekly",
+          viralHooks: state.lang === "ar"
+            ? `استخدم خطافاً بصرياً خلال أول ثانيتين حول ${niche} في سوق ${marketLabel}.`
+            : `Open with a crisp 2-second visual hook around ${niche} for ${marketLabel}.`,
+          strengths: state.lang === "ar"
+            ? `أسئلة ختامية واضحة تحفّز التعليقات والمشاركات على ${p.labelAr}.`
+            : `Clear closing prompts driving comments and saves on ${p.labelEn}.`,
+          contentGaps: state.lang === "ar"
+            ? `محتوى تطبيقي مبسّط يربط بين التحديثات والنتائج العملية مباشرةً.`
+            : `Practical walkthroughs bridging updates directly to real outcomes.`,
+          recommendedStrategy: state.lang === "ar"
+            ? `أعد تدوير كل فيديو طويل إلى 3 مقاطع قصيرة مع رابط رابطي الموحد.`
+            : `Repurpose every long post into 3 short clips linking to your Rabti hub.`,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        };
+
+        try {
+          await addDoc(collection(db, "users", state.user.uid, "competitors"), payload);
+          state.studioName = "";
+          state.studioHandle = "";
+          toast(state.lang === "ar" ? "تم حفظ تحليل المنافس في السحابة" : "Competitor analysis saved");
+          renderApp();
+        } catch (err) {
+          toast(err?.message || "Error");
+        }
+      }
+
+      main.appendChild(h("div", { class: "card", style: { display: "flex", flexDirection: "column", gap: "12px" } }, [
+        h("div", {}, [
+          h("div", { class: "section-title", style: { marginBottom: "2px" } }, t("studioTitle")),
+          h("div", { class: "tiny" }, t("studioSub"))
+        ]),
+        h("button", {
+          type: "button",
+          class: "btn btn-secondary btn-block",
+          onclick: () => saveCompetitorStrategy(true)
+        }, [svgIcon(ICONS.studio, 17), t("autoDiscover")]),
+        h("div", { class: "field" }, [h("label", {}, t("choosePlatform")), platGrid]),
+        h("div", { class: "field" }, [h("label", {}, t("targetMarket")), marketWrap]),
+        h("div", { class: "field" }, [h("label", {}, t("competitorName")), nameInput]),
+        h("div", { class: "grid-2" }, [
+          h("div", { class: "field" }, [h("label", {}, t("nicheField")), nicheInput]),
+          h("div", { class: "field" }, [h("label", {}, t("optHandle")), handleInput])
+        ]),
+        analyzeBtn,
+        hintEl
+      ]));
+
+      const savedCard = h("div", { class: "card", style: { display: "flex", flexDirection: "column", gap: "10px" } }, [
+        h("div", { class: "section-title" }, `${t("savedCompetitors")} (${state.competitors.length})`)
+      ]);
+
+      if (state.competitors.length === 0) {
+        savedCard.appendChild(h("div", { class: "card-soft", style: { textAlign: "center", fontWeight: "700" } }, t("noCompetitors")));
+      } else {
+        for (const c of state.competitors) {
+          const p = findPlatform(c.platformKey);
+          savedCard.appendChild(h("div", { class: "competitor-card" }, [
+            h("div", { class: "row", style: { justifyContent: "space-between" } }, [
+              h("div", { style: { fontWeight: "800", fontSize: "14px" } }, `${p.icon} ${c.name}`),
+              h("button", {
+                class: "btn btn-danger btn-sm",
+                onclick: () => deleteDoc(doc(db, "users", state.user.uid, "competitors", c.id))
+              }, t("delete"))
+            ]),
+            h("div", { class: "row-wrap" }, [
+              h("span", { class: "badge badge-info" }, c.region || ""),
+              h("span", { class: "badge badge-muted" }, c.niche || "")
+            ]),
+            h("div", { class: "kpi-grid" }, [
+              h("div", { class: "kpi-pill" }, [h("strong", {}, t("kpiViews")), c.viralHooks || "-"]),
+              h("div", { class: "kpi-pill" }, [h("strong", {}, t("kpiEngage")), c.strengths || "-"]),
+              h("div", { class: "kpi-pill" }, [h("strong", {}, t("kpiGaps")), c.contentGaps || "-"]),
+              h("div", { class: "kpi-pill" }, [h("strong", {}, t("kpiGlobal")), c.recommendedStrategy || "-"])
+            ])
+          ]));
+        }
+      }
+      main.appendChild(savedCard);
+    }
+
+    /* Tab 4: Analytics */
+    function renderAnalyticsTab(main) {
+      const totalVisits = Number(state.profile?.totalVisits || 0);
+      const activeCount = state.links.filter((l) => l.active).length;
+
+      main.appendChild(h("div", { class: "card" }, [
+        h("div", { class: "section-title" }, t("analyticsTitle")),
+        h("div", { class: "grid-2" }, [
+          h("div", { class: "stat-box" }, [
+            h("div", { class: "tiny" }, t("totalVisits")),
+            h("div", { class: "stat-val" }, totalVisits.toLocaleString())
+          ]),
+          h("div", { class: "stat-box" }, [
+            h("div", { class: "tiny" }, t("publicViews")),
+            h("div", { class: "stat-val", style: { color: "var(--secondary)" } }, Number(state.publicViews || 0).toLocaleString())
+          ])
+        ]),
+        h("div", { class: "stat-box", style: { marginTop: "10px" } }, [
+          h("div", { class: "tiny" }, t("activeLinks")),
+          h("div", { class: "stat-val", style: { color: "var(--success)" } }, String(activeCount))
+        ])
+      ]));
+
+      const chartCard = h("div", { class: "card" }, [
+        h("div", { class: "section-title" }, t("visitsByPlatform"))
+      ]);
+
+      const sorted = [...state.links].sort((a, b) => Number(b.visitCount || 0) - Number(a.visitCount || 0));
+      const maxVal = Math.max(1, ...sorted.map((l) => Number(l.visitCount || 0)));
+
+      if (sorted.length === 0) {
+        chartCard.appendChild(h("p", { class: "muted", style: { margin: "0" } }, t("noAnalytics")));
+      } else {
+        for (const l of sorted) {
+          const p = findPlatform(l.platformKey);
+          const count = Number(l.visitCount || 0);
+          const pct = Math.max(count > 0 ? 6 : 0, Math.round((count / maxVal) * 100));
+          const color = /^#[0-9A-Fa-f]{6}$/.test(l.colorHex || "") ? l.colorHex : p.color;
+          chartCard.appendChild(h("div", { class: "bar-row" }, [
+            h("div", { class: "row", style: { justifyContent: "space-between", fontSize: "13px", fontWeight: "700" } }, [
+              h("span", {}, `${p.icon} ${l.title}`),
+              h("span", { style: { color: "var(--text-muted)" } }, count.toLocaleString())
+            ]),
+            h("div", { class: "bar-track" }, [
+              h("div", { class: "bar-fill", style: { width: `${pct}%`, background: color } })
+            ])
+          ]));
+        }
+      }
+      main.appendChild(chartCard);
+    }
+
+    /* Tab 5: Account */
+    function renderAccountTab(main) {
+      const p = state.profile || {};
+      const nameInput = h("input", { class: "input", type: "text", dir: "auto", value: p.displayName || "" });
+      const handleInput = h("input", { class: "input", type: "text", dir: "ltr", value: p.hubHandle || "" });
+      const bioInput = h("textarea", { class: "textarea", dir: "auto" }, p.bio || "");
+
+      const saveBtn = h("button", {
+        class: "btn btn-primary btn-block",
+        onclick: async () => {
+          const cleanName = nameInput.value.trim().slice(0, 80);
+          const cleanHandle = sanitizeHandle(handleInput.value);
+          const cleanBio = bioInput.value.trim().slice(0, 280);
+          if (!cleanName || cleanHandle.length < 2) {
+            toast(state.lang === "ar" ? "أدخل اسماً ومعرفاً إنجليزياً صالحاً" : "Enter a valid name and handle");
+            return;
+          }
+          const prevHandle = p.hubHandle;
+          saveBtn.disabled = true;
+          try {
+            await updateDoc(doc(db, "users", state.user.uid), {
+              displayName: cleanName,
+              hubHandle: cleanHandle,
+              bio: cleanBio,
+              updatedAt: serverTimestamp()
+            });
+            state.profile = { ...state.profile, displayName: cleanName, hubHandle: cleanHandle, bio: cleanBio };
+            await syncPublicHub(prevHandle);
+            toast(t("profileSaved"));
+          } catch (err) {
+            toast(err?.message || "Error");
+          } finally {
+            saveBtn.disabled = false;
+          }
+        }
+      }, t("saveProfile"));
+
+      main.appendChild(h("div", { class: "card", style: { display: "flex", flexDirection: "column", gap: "12px" } }, [
+        h("div", { class: "row" }, [
+          buildAvatar(p.displayName || state.user?.displayName, p.photoUrl || state.user?.photoURL),
+          h("div", { style: { minWidth: "0", flex: "1" } }, [
+            h("div", { style: { fontWeight: "800", fontSize: "16px" } }, p.displayName || state.user?.displayName),
+            h("div", { class: "tiny", dir: "ltr", style: { overflow: "hidden", textOverflow: "ellipsis" } }, state.user?.email || ""),
+            state.user?.email === OWNER_EMAIL ? h("span", { class: "badge", style: { marginTop: "4px" } }, "Owner · Lifetime Free") : null
+          ])
+        ]),
+        h("div", { class: "field" }, [h("label", {}, t("displayName")), nameInput]),
+        h("div", { class: "field" }, [h("label", {}, t("hubHandle")), handleInput]),
+        h("div", { class: "field" }, [h("label", {}, t("bioLabel")), bioInput]),
+        saveBtn
+      ]));
+
+      main.appendChild(h("div", { class: "card", style: { display: "flex", flexDirection: "column", gap: "8px" } }, [
+        h("div", { class: "section-title" }, t("installTitle")),
+        h("div", { class: "card-soft", style: { fontSize: "13px", lineHeight: "1.6" } }, t("iosSteps")),
+        h("div", { class: "card-soft", style: { fontSize: "13px", lineHeight: "1.6" } }, t("androidSteps"))
+      ]));
+
+      main.appendChild(buildIpCard());
+
+      main.appendChild(h("button", {
+        class: "btn btn-danger btn-block",
+        onclick: () => auth && signOut(auth)
+      }, t("signOut")));
+    }
+
+    /* Main Render Dispatcher */
+    function renderApp() {
+      applyLocaleAndTheme();
+      if (state.publicModeHandle) {
+        renderPublicViewer(state.publicModeHandle);
+        return;
+      }
+
+      const main = document.getElementById("mainContent");
+      clearEl(main);
+
+      if (isConfigured && !state.authReady) {
+        renderBottomNav(false);
+        main.appendChild(h("div", { class: "center-screen" }, [
+          h("div", { class: "spinner" }),
+          h("p", { class: "muted" }, t("loading"))
+        ]));
+        return;
+      }
+
+      if (!state.user) {
+        renderAuthScreen(main);
+        return;
+      }
+
+      renderBottomNav(true);
+      if (state.tab === "hub") renderHubTab(main);
+      else if (state.tab === "platforms") renderPlatformsTab(main);
+      else if (state.tab === "studio") renderStudioTab(main);
+      else if (state.tab === "analytics") renderAnalyticsTab(main);
+      else if (state.tab === "account") renderAccountTab(main);
+    }
+
+    function detachListeners() {
+      state.unsubs.forEach((fn) => { try { fn(); } catch (_) {} });
+      state.unsubs = [];
+    }
+
+    async function ensureUserProfileWeb(user) {
+      const ref = doc(db, "users", user.uid);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
+        const safeEmail = (user.email || "").slice(0, 200);
+        const safeName = (user.displayName || safeEmail.split("@")[0] || "حساب رابطي").slice(0, 80);
+        const safeHandle = sanitizeHandle(safeEmail.split("@")[0] || safeName) || `user_${user.uid.slice(0, 6).toLowerCase()}`;
+        await setDoc(ref, {
+          userId: user.uid,
+          email: safeEmail,
+          displayName: safeName,
+          hubHandle: safeHandle,
+          bio: "جميع حساباتي ومنصاتي الرسمية في رابط واحد",
+          photoUrl: (user.photoURL || "").slice(0, 500),
+          themeMode: state.theme,
+          totalVisits: 0,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+      }
+    }
+
+    function attachUserListeners(user) {
+      detachListeners();
+      const unsubProfile = onSnapshot(doc(db, "users", user.uid), (snap) => {
+        if (snap.exists()) {
+          state.profile = snap.data();
+          const hName = sanitizeHandle(state.profile.hubHandle);
+          if (hName.length >= 2) {
+            getDoc(doc(db, "publicHubs", hName))
+              .then((pubSnap) => {
+                if (pubSnap.exists()) {
+                  state.publicViews = Number(pubSnap.data().publicViews || 0);
+                  if (state.tab === "analytics") renderApp();
+                }
+              })
+              .catch(() => {});
+          }
+          renderApp();
+        }
+      });
+
+      const unsubLinks = onSnapshot(
+        query(collection(db, "users", user.uid, "links"), orderBy("sortOrder", "asc")),
+        (snap) => {
+          state.links = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          renderApp();
+        }
+      );
+
+      const unsubComps = onSnapshot(
+        query(collection(db, "users", user.uid, "competitors"), orderBy("createdAt", "desc")),
+        (snap) => {
+          state.competitors = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          if (state.tab === "studio") renderApp();
+        },
+        () => {}
+      );
+
+      state.unsubs.push(unsubProfile, unsubLinks, unsubComps);
+    }
+
+    /* Header Controls */
+    document.getElementById("langToggleBtn").addEventListener("click", () => {
+      state.lang = state.lang === "ar" ? "en" : "ar";
+      localStorage.setItem("rabti_lang", state.lang);
+      renderApp();
+    });
+
+    document.getElementById("themeToggleBtn").addEventListener("click", () => {
+      state.theme = state.theme === "dark" ? "light" : "dark";
+      localStorage.setItem("rabti_theme", state.theme);
+      applyLocaleAndTheme();
+    });
+
+    /* Hardware Keyboard Support (Escape closes modal / blurs, never blocks language switching) */
+    document.addEventListener("keydown", (e) => {
+      if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+      if (e.key === "Escape") {
+        const root = document.getElementById("modalRoot");
+        if (!root.classList.contains("hidden")) {
+          root.classList.add("hidden");
+          clearEl(root);
+        } else if (document.activeElement && typeof document.activeElement.blur === "function") {
+          document.activeElement.blur();
+        }
+      }
+    });
+
+    /* Bootstrap */
+    applyLocaleAndTheme();
+    if (state.publicModeHandle) {
+      renderPublicViewer(state.publicModeHandle);
+    } else if (!isConfigured) {
+      state.authReady = true;
+      renderApp();
+    } else {
+      onAuthStateChanged(auth, async (user) => {
+        state.user = user || null;
+        state.authReady = true;
+        if (user) {
+          try { await ensureUserProfileWeb(user); } catch (_) {}
+          attachUserListeners(user);
+        } else {
+          detachListeners();
+          state.profile = null;
+          state.links = [];
+          state.competitors = [];
+        }
+        renderApp();
+      });
+    }
+  </script>
+</body>
+</html>

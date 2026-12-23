@@ -60,9 +60,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.AccessState
 import com.example.data.SubscriptionPlan
 import com.example.data.SubscriptionRequest
 import com.example.ui.components.IntellectualPropertyCard
+import com.example.ui.components.SubscriptionStatusCard
 import com.example.ui.theme.BrandWhatsApp
 import com.example.ui.theme.JakartaFontFamily
 
@@ -75,7 +77,8 @@ fun PaywallScreen(
     ownRequests: List<SubscriptionRequest>,
     onSubmitRequest: (SubscriptionPlan, String) -> Unit,
     onSignOut: () -> Unit,
-    onDismiss: (() -> Unit)? = null
+    onDismiss: (() -> Unit)? = null,
+    accessState: AccessState? = null
 ) {
     val context = LocalContext.current
     val isArabic = languageCode.lowercase() == "ar"
@@ -167,10 +170,11 @@ fun PaywallScreen(
                     )
 
                     Text(
-                        text = if (isArabic) {
-                            "استمر في استخدام رابطي الموحد، لوحة الإحصائيات، تحليل المنافسين بالذكاء الاصطناعي، جدولة المنشورات، والنشر التلقائي."
-                        } else {
-                            "Keep unlimited access to your unified link hub, live analytics, AI competitor intelligence, scheduling, and cross-posting."
+                        text = when {
+                            isExpired && isArabic -> "جميع روابطك وبياناتك محفوظة بأمان ولن تُحذف. جدّد اشتراكك الآن للمتابعة في استخدام رابطي الموحد، الإحصائيات، والذكاء الاصطناعي."
+                            isExpired -> "All your links and data are safely preserved. Renew your subscription now to continue using your hub, analytics, and AI tools."
+                            isArabic -> "استمر في استخدام رابطي الموحد، لوحة الإحصائيات، تحليل المنافسين بالذكاء الاصطناعي، جدولة المنشورات، والنشر التلقائي."
+                            else -> "Keep unlimited access to your unified link hub, live analytics, AI competitor intelligence, scheduling, and cross-posting."
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -190,6 +194,15 @@ fun PaywallScreen(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                             )
                         }
+                    }
+
+                    if (accessState != null && accessState !is AccessState.Loading && accessState !is AccessState.TrialExpired) {
+                        SubscriptionStatusCard(
+                            accessState = accessState,
+                            languageCode = languageCode,
+                            onOpenUpgrade = {},
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
                     }
                 }
             }
@@ -258,13 +271,35 @@ fun PaywallScreen(
                 }
             }
 
-            // Pending request status banner
-            if (pendingRequest != null) {
+            // Live request status banner (pending / approved / rejected)
+            val latestRequest = ownRequests.firstOrNull()
+            if (latestRequest != null) {
                 item {
-                    val reqPlan = SubscriptionPlan.fromKey(pendingRequest.requestedPlan)
+                    val reqPlan = SubscriptionPlan.fromKey(latestRequest.requestedPlan)
+                    val planName = if (isArabic) reqPlan?.arabicName ?: latestRequest.requestedPlan else reqPlan?.englishName ?: latestRequest.requestedPlan
+                    val (bgColor, fgColor, msg) = when (latestRequest.status) {
+                        "approved" -> Triple(
+                            MaterialTheme.colorScheme.tertiaryContainer,
+                            MaterialTheme.colorScheme.onTertiaryContainer,
+                            if (isArabic) "تمت الموافقة على طلبك: $planName ($${latestRequest.priceUsd}) ✓"
+                            else "Approved: $planName ($${latestRequest.priceUsd}) ✓"
+                        )
+                        "rejected" -> Triple(
+                            MaterialTheme.colorScheme.errorContainer,
+                            MaterialTheme.colorScheme.onErrorContainer,
+                            if (isArabic) "تم رفض طلبك السابق: $planName. يمكنك إرسال طلب جديد أو التواصل عبر واتساب."
+                            else "Previous request rejected: $planName. You can submit a new request or contact us on WhatsApp."
+                        )
+                        else -> Triple(
+                            MaterialTheme.colorScheme.secondaryContainer,
+                            MaterialTheme.colorScheme.onSecondaryContainer,
+                            if (isArabic) "طلب التفعيل قيد المراجعة: $planName ($${latestRequest.priceUsd}). سيتم التفعيل فور تأكيد الإدارة."
+                            else "Activation request pending review: $planName ($${latestRequest.priceUsd}). Access activates once approved."
+                        )
+                    }
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.tertiaryContainer
+                        color = bgColor
                     ) {
                         Row(
                             modifier = Modifier
@@ -274,18 +309,14 @@ fun PaywallScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.CheckCircle,
+                                imageVector = if (latestRequest.status == "rejected") Icons.Rounded.Info else Icons.Rounded.CheckCircle,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onTertiaryContainer
+                                tint = fgColor
                             )
                             Text(
-                                text = if (isArabic) {
-                                    "لديك طلب ترقية قيد المراجعة: ${reqPlan?.arabicName ?: pendingRequest.requestedPlan} ($${pendingRequest.priceUsd}). سيتم التفعيل فور تأكيد الإدارة."
-                                } else {
-                                    "Upgrade request pending review: ${reqPlan?.englishName ?: pendingRequest.requestedPlan} ($${pendingRequest.priceUsd}). Access activates once approved."
-                                },
+                                text = msg,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                                color = fgColor
                             )
                         }
                     }
@@ -294,11 +325,14 @@ fun PaywallScreen(
 
             // Primary action: Submit Upgrade Request
             item {
+                val hasPendingRequest = pendingRequest != null
                 Button(
                     onClick = {
-                        onSubmitRequest(selectedPlan, "")
+                        if (!hasPendingRequest) {
+                            onSubmitRequest(selectedPlan, "")
+                        }
                     },
-                    enabled = !isSubmitting,
+                    enabled = !isSubmitting && !hasPendingRequest,
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -312,13 +346,17 @@ fun PaywallScreen(
                             strokeWidth = 2.dp
                         )
                     } else {
-                        Icon(Icons.Rounded.WorkspacePremium, contentDescription = null)
+                        Icon(
+                            imageVector = if (hasPendingRequest) Icons.Rounded.LockClock else Icons.Rounded.WorkspacePremium,
+                            contentDescription = null
+                        )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (isArabic) {
-                                "طلب تفعيل ${selectedPlan.arabicName} — $${selectedPlan.priceUsd}"
-                            } else {
-                                "Request ${selectedPlan.englishName} — $${selectedPlan.priceUsd}"
+                            text = when {
+                                hasPendingRequest && isArabic -> "طلب التفعيل قيد المراجعة"
+                                hasPendingRequest -> "Activation Request Pending"
+                                isArabic -> "إرسال طلب التفعيل — ${selectedPlan.arabicName} ($${selectedPlan.priceUsd})"
+                                else -> "Send Activation Request — ${selectedPlan.englishName} ($${selectedPlan.priceUsd})"
                             },
                             fontWeight = FontWeight.Bold
                         )

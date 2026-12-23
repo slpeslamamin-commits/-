@@ -1,5 +1,7 @@
 package com.example.data
 
+import android.util.Log
+import com.example.BuildConfig
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -8,7 +10,9 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.snapshots
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -28,6 +32,124 @@ class LinkHubRepository(
             throw IllegalStateException("تغير الحساب المسجل، أعد المحاولة.")
         }
         return uid
+    }
+
+    private val validHandleRegex = Regex("^[a-z0-9._-]+$")
+
+    private fun normalizePublicHandle(raw: String): String {
+        return raw.trim().removePrefix("@").lowercase(Locale.ROOT)
+    }
+
+    private suspend fun ensureHubHandleAvailableForUser(uid: String, cleanHandle: String) {
+        val targetDoc = db.collection("publicHubs").document(cleanHandle).get().await()
+        if (targetDoc.exists()) {
+            val ownerId = targetDoc.getString("userId")
+            if (!ownerId.isNullOrBlank() && ownerId != uid) {
+                throw IllegalStateException("هذا المعرف مستخدم بالفعل لحساب آخر، يرجى اختيار معرف مختلف.")
+            }
+        }
+    }
+
+    private suspend fun syncPublicHub(uid: String, previousHandle: String? = null): Result<Unit> {
+        return try {
+            val userRef = db.collection("users").document(uid)
+            val profileSnapshot = userRef.get().await()
+            if (!profileSnapshot.exists()) {
+                return Result.failure(IllegalStateException("ملف المستخدم غير موجود للمزامنة."))
+            }
+
+            val cleanHandle = normalizePublicHandle(profileSnapshot.getString("hubHandle").orEmpty())
+            if (cleanHandle.length !in 2..40 || !validHandleRegex.matches(cleanHandle)) {
+                if (BuildConfig.DEBUG) {
+                    Log.w("LinkHubRepo", "Skipping publicHub sync: invalid handle '$cleanHandle'")
+                }
+                return Result.failure(IllegalArgumentException("معرف الرابط الموحد غير صالح للمزامنة."))
+            }
+
+            ensureHubHandleAvailableForUser(uid, cleanHandle)
+
+            val cleanName = profileSnapshot.getString("displayName").orEmpty().trim()
+                .ifBlank { "حساب رابطي" }
+                .take(80)
+            val cleanBio = profileSnapshot.getString("bio").orEmpty().trim().take(280)
+            val cleanPhoto = profileSnapshot.getString("photoUrl").orEmpty().trim().take(500)
+
+            val linksSnapshot = userRef.collection("links")
+                .orderBy("sortOrder", Query.Direction.ASCENDING)
+                .get()
+                .await()
+
+            val activeLinks = linksSnapshot.documents
+                .mapNotNull { doc ->
+                    val isActive = doc.getBoolean("active") ?: false
+                    if (!isActive) return@mapNotNull null
+                    val url = doc.getString("url").orEmpty().trim()
+                    if (url.isBlank()) return@mapNotNull null
+                    val rawColor = doc.getString("colorHex").orEmpty().trim()
+                    val safeColor = if (Regex("^#[0-9A-Fa-f]{6}$").matches(rawColor)) rawColor.uppercase(Locale.ROOT) else "#5B5CE6"
+                    mapOf(
+                        "id" to doc.id.take(128),
+                        "platformKey" to doc.getString("platformKey").orEmpty().ifBlank { "custom" }.take(40),
+                        "title" to doc.getString("title").orEmpty().ifBlank { "رابط" }.take(60),
+                        "handle" to doc.getString("handle").orEmpty().take(80),
+                        "url" to url.take(500),
+                        "subtitle" to doc.getString("subtitle").orEmpty().take(120),
+                        "colorHex" to safeColor,
+                        "featured" to (doc.getBoolean("featured") ?: false),
+                        "sortOrder" to (doc.getLong("sortOrder") ?: 0L).coerceIn(0L, 10000L),
+                        "active" to true
+                    )
+                }
+                .take(50)
+
+            val payload = mutableMapOf<String, Any>(
+                "userId" to uid,
+                "displayName" to cleanName,
+                "hubHandle" to cleanHandle,
+                "bio" to cleanBio,
+                "links" to activeLinks,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (cleanPhoto.isNotBlank()) {
+                payload["photoUrl"] = cleanPhoto
+            }
+
+            // Write new publicHub FIRST (SetOptions.merge preserves any existing publicViews count).
+            // Never include email, subscription, or private account data.
+            db.collection("publicHubs").document(cleanHandle)
+                .set(payload, SetOptions.merge())
+                .await()
+
+            // Only remove the old handle AFTER the new hub write succeeds and only if owned by uid.
+            val oldHandle = previousHandle?.let { normalizePublicHandle(it) }.orEmpty()
+            if (oldHandle.length in 2..40 && validHandleRegex.matches(oldHandle) && oldHandle != cleanHandle) {
+                try {
+                    val oldRef = db.collection("publicHubs").document(oldHandle)
+                    val oldDoc = oldRef.get().await()
+                    if (oldDoc.exists() && oldDoc.getString("userId") == uid) {
+                        oldRef.delete().await()
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (err: Exception) {
+                    if (BuildConfig.DEBUG) {
+                        Log.w("LinkHubRepo", "Could not remove old publicHub '$oldHandle': ${err.message}")
+                    } else {
+                        Log.w("LinkHubRepo", "Could not remove previous publicHub (${err::class.java.simpleName})")
+                    }
+                }
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (BuildConfig.DEBUG) {
+                Log.w("LinkHubRepo", "Public hub sync failed: ${e.message}")
+            } else {
+                Log.w("LinkHubRepo", "Public hub sync failed (${e::class.java.simpleName})")
+            }
+            Result.failure(e)
+        }
     }
 
     fun observeProfile(userId: String): Flow<UserProfile?> = flow {
@@ -158,6 +280,8 @@ class LinkHubRepository(
                     userRef.update(updates).await()
                 }
             }
+            // Best-effort sync on sign-in so an expired trial or transient sync issue never blocks login.
+            syncPublicHub(uid)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -182,7 +306,18 @@ class LinkHubRepository(
             require(cleanHandle.length in 2..40) { "المعرف يجب أن يحتوي على حرفين إنجليزيين على الأقل." }
             val cleanBio = bio.trim().take(280)
 
-            db.collection("users").document(uid).update(
+            val userRef = db.collection("users").document(uid)
+            val previousHandle = runCatching { userRef.get().await().getString("hubHandle") }.getOrNull()
+            val normalizedPrevious = previousHandle?.let { normalizePublicHandle(it) }.orEmpty()
+            val handleChanged = normalizedPrevious != cleanHandle
+
+            // Guard against hijacking or overwriting a handle already owned by another account
+            // BEFORE modifying users/{uid}.
+            if (handleChanged) {
+                ensureHubHandleAvailableForUser(uid, cleanHandle)
+            }
+
+            userRef.update(
                 mapOf(
                     "displayName" to cleanName,
                     "hubHandle" to cleanHandle,
@@ -190,6 +325,31 @@ class LinkHubRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+
+            val syncResult = syncPublicHub(uid, previousHandle = previousHandle)
+            if (syncResult.isFailure) {
+                val syncError = syncResult.exceptionOrNull()
+                if (handleChanged && normalizedPrevious.length in 2..40 && validHandleRegex.matches(normalizedPrevious)) {
+                    // Restore previous hubHandle so users/{uid} and publicHubs/{oldHandle} stay consistent.
+                    runCatching {
+                        userRef.update(
+                            mapOf(
+                                "hubHandle" to normalizedPrevious,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        ).await()
+                    }.onFailure { rollbackErr ->
+                        if (BuildConfig.DEBUG) {
+                            Log.w("LinkHubRepo", "Rollback of hubHandle failed: ${rollbackErr.message}")
+                        } else {
+                            Log.w("LinkHubRepo", "Rollback of hubHandle failed (${rollbackErr::class.java.simpleName})")
+                        }
+                    }
+                }
+                return Result.failure(
+                    syncError ?: IllegalStateException("تم حفظ بياناتك ولكن تعذرت مزامنة الرابط العام، أعد المحاولة.")
+                )
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -294,6 +454,12 @@ class LinkHubRepository(
                     )
                 ).await()
             }
+            val syncResult = syncPublicHub(uid)
+            if (syncResult.isFailure) {
+                return Result.failure(
+                    IllegalStateException("تم حفظ الرابط في حسابك، لكن تعذرت مزامنة الرابط العام مؤقتاً.", syncResult.exceptionOrNull())
+                )
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -319,6 +485,12 @@ class LinkHubRepository(
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 ).await()
+            val syncResult = syncPublicHub(uid)
+            if (syncResult.isFailure) {
+                return Result.failure(
+                    IllegalStateException("تم تحديث حالة الرابط، لكن تعذرت مزامنة الرابط العام مؤقتاً.", syncResult.exceptionOrNull())
+                )
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -340,6 +512,12 @@ class LinkHubRepository(
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 ).await()
+            val syncResult = syncPublicHub(uid)
+            if (syncResult.isFailure) {
+                return Result.failure(
+                    IllegalStateException("تم تحديث تمييز الرابط، لكن تعذرت مزامنة الرابط العام مؤقتاً.", syncResult.exceptionOrNull())
+                )
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -376,6 +554,12 @@ class LinkHubRepository(
                 )
             )
             batch.commit().await()
+            val syncResult = syncPublicHub(uid)
+            if (syncResult.isFailure) {
+                return Result.failure(
+                    IllegalStateException("تم تحديث الترتيب، لكن تعذرت مزامنة الرابط العام مؤقتاً.", syncResult.exceptionOrNull())
+                )
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -392,6 +576,12 @@ class LinkHubRepository(
             require(linkId.isNotBlank())
             db.collection("users").document(uid).collection("links").document(linkId)
                 .delete().await()
+            val syncResult = syncPublicHub(uid)
+            if (syncResult.isFailure) {
+                return Result.failure(
+                    IllegalStateException("تم حذف الرابط من حسابك، لكن تعذرت مزامنة الرابط العام مؤقتاً.", syncResult.exceptionOrNull())
+                )
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

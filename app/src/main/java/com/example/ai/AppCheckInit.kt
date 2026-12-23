@@ -4,9 +4,10 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.example.BuildConfig
+import com.example.R
 import com.google.firebase.FirebaseApp
+import com.google.firebase.appcheck.AppCheckProviderFactory
 import com.google.firebase.appcheck.FirebaseAppCheck
-import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.recaptcha.RecaptchaAppCheckProviderFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -15,7 +16,7 @@ private const val TAG = "AppCheckInit"
 private const val DEBUG_TOKEN_EXTRA = "FIREBASE_APPCHECK_DEBUG_TOKEN"
 private const val DEBUG_STORE_PREFIX = "com.google.firebase.appcheck.debug.store."
 private const val DEBUG_SECRET_KEY = "com.google.firebase.appcheck.debug.DEBUG_SECRET"
-private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
+private const val DEBUG_FACTORY_CLASS = "com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory"
 
 @Volatile
 private var isAppCheckConfigured = false
@@ -27,7 +28,7 @@ private var isAppCheckConfigured = false
 suspend fun configureAppCheckAsync(context: Context, intent: Intent?) {
     if (isAppCheckConfigured) return
     val appContext = context.applicationContext
-    val debugToken = intent?.getStringExtra(DEBUG_TOKEN_EXTRA)
+    val debugToken = if (BuildConfig.DEBUG) intent?.getStringExtra(DEBUG_TOKEN_EXTRA) else null
     withContext(Dispatchers.IO) {
         if (isAppCheckConfigured) return@withContext
         try {
@@ -47,11 +48,11 @@ suspend fun configureAppCheckAsync(context: Context, intent: Intent?) {
                 Log.d(TAG, "App Check debug secret configured successfully.")
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to prepare Firebase App Check storage", e)
+            Log.e(TAG, "Failed to prepare Firebase App Check storage", if (BuildConfig.DEBUG) e else null)
             return@withContext
         }
+        installAppCheckFactory(appContext)
     }
-    installAppCheckFactory(appContext)
 }
 
 /**
@@ -82,7 +83,7 @@ fun configureAppCheck(context: Context, intent: Intent?) {
         }
         installAppCheckFactory(context)
     } catch (e: Exception) {
-        Log.e(TAG, "Failed to initialize Firebase App Check", e)
+        Log.e(TAG, "Failed to initialize Firebase App Check", if (BuildConfig.DEBUG) e else null)
     }
 }
 
@@ -90,33 +91,25 @@ private fun installAppCheckFactory(context: Context) {
     if (isAppCheckConfigured) return
     try {
         if (BuildConfig.DEBUG) {
-            FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
-                DebugAppCheckProviderFactory.getInstance()
-            )
+            // Loaded reflectively in debug builds only so firebase-appcheck-debug is excluded from Release.
+            val factoryClass = Class.forName(DEBUG_FACTORY_CLASS)
+            val factory = factoryClass.getMethod("getInstance").invoke(null) as? AppCheckProviderFactory
+                ?: throw IllegalStateException("DebugAppCheckProviderFactory returned null")
+            FirebaseAppCheck.getInstance().installAppCheckProviderFactory(factory)
             Log.d(TAG, "DebugAppCheckProviderFactory installed.")
             isAppCheckConfigured = true
         } else {
-            val resId = context.resources.getIdentifier(
-                RECAPTCHA_SITE_KEY_RES,
-                "string",
-                context.packageName
-            )
-            if (resId != 0) {
-                val siteKey = context.getString(resId)
-                if (siteKey.isNotBlank()) {
-                    FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
-                        RecaptchaAppCheckProviderFactory.getInstance(siteKey)
-                    )
-                    Log.d(TAG, "RecaptchaAppCheckProviderFactory installed.")
-                    isAppCheckConfigured = true
-                } else {
-                    Log.e(TAG, "recaptcha_site_key resource string is blank.")
-                }
+            val siteKey = context.getString(R.string.recaptcha_site_key)
+            if (siteKey.isNotBlank()) {
+                FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
+                    RecaptchaAppCheckProviderFactory.getInstance(siteKey)
+                )
+                isAppCheckConfigured = true
             } else {
-                Log.e(TAG, "recaptcha_site_key string resource not found in package.")
+                Log.e(TAG, "App Check site key is blank.")
             }
         }
     } catch (e: Exception) {
-        Log.e(TAG, "Failed to install Firebase App Check provider factory", e)
+        Log.e(TAG, "Failed to install Firebase App Check provider factory", if (BuildConfig.DEBUG) e else null)
     }
 }

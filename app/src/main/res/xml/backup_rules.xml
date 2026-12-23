@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <!-- Preserve last signed-in email hint and UI language/theme preferences across updates/restores -->
-    <include domain="sharedpref" path="auth_prefs.xml" />
-    <include domain="file" path="datastore/rabti_prefs.preferences_pb" />
+    <!-- Preserve all SharedPreferences (including Firebase Auth persistence and auth_prefs), DataStore/files, and databases across updates/restores -->
+    <include domain="sharedpref" path="." />
+    <include domain="file" path="." />
+    <include domain="database" path="." />
 </full-backup-content>

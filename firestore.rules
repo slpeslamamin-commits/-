@@ -15,16 +15,36 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    // Lifetime free owner account (verified email required)
-    function isAppOwner() {
+    // Safe email token claim checks (avoid runtime evaluation errors when claims are absent)
+    function hasEmailClaim() {
       return isSignedIn() &&
-             request.auth.token.email == 'slpeslamamin@gmail.com' &&
+             'email' in request.auth.token &&
+             request.auth.token.email is string &&
+             request.auth.token.email.size() > 0;
+    }
+
+    function hasVerifiedEmail() {
+      return hasEmailClaim() &&
+             'email_verified' in request.auth.token &&
              request.auth.token.email_verified == true;
     }
 
-    // Active access = owner email OR active owner-granted subscription OR within 3-day trial from immutable createdAt
+    // Lifetime free owner account (verified email required)
+    function isAppOwner() {
+      return hasVerifiedEmail() &&
+             request.auth.token.email.lower() == 'slpeslamamin@gmail.com';
+    }
+
+    // Free whitelisted Gmail accounts managed strictly by the app owner
+    function isWhitelistedFreeEmail() {
+      return hasVerifiedEmail() &&
+             exists(/databases/$(database)/documents/freeEmails/$(request.auth.token.email.lower()));
+    }
+
+    // Active access = owner email OR whitelisted free email OR active owner-granted subscription OR within 3-day trial from immutable createdAt
     function hasActiveAccess(userId) {
       return isAppOwner() ||
+             isWhitelistedFreeEmail() ||
              (
                exists(/databases/$(database)/documents/users/$(userId)/subscription/status) &&
                get(/databases/$(database)/documents/users/$(userId)/subscription/status).data.expiresAt > request.time
@@ -58,10 +78,15 @@ service cloud.firestore {
              (url.matches('^https://.+') || url.matches('^http://.+') || url.matches('^mailto:.+') || url.matches('^tel:.+'));
     }
 
+    // Enforce HTTPS-only webhook URLs with a domain name (blocks http, ftp, javascript, empty host, userInfo@, localhost, raw IPv4/IPv6 literals).
+    // Note: full DNS/redirect/SSRF enforcement also requires client checks (Group 2) and ideally a server-side proxy (P2).
     function isValidOptionalWebhookUrl(url) {
       return url is string &&
              url.size() <= 500 &&
-             (url == '' || url.matches('^https://.+') || url.matches('^http://.+'));
+             (
+               url == '' ||
+               url.matches('^https://([A-Za-z0-9-]+\\.)+[A-Za-z]{2,}(:[0-9]{1,5})?(/[^\\s]*)?$')
+             );
     }
 
     function isValidHexColor(color) {
@@ -209,25 +234,128 @@ service cloud.firestore {
              isValidTimestamp(data.updatedAt);
     }
 
+    function isValidFreeEmailDoc(data, emailKey) {
+      return emailKey is string &&
+             emailKey.size() >= 5 &&
+             emailKey.size() <= 200 &&
+             emailKey == emailKey.lower() &&
+             emailKey.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$') &&
+             data.keys().hasAll(['email', 'addedByEmail', 'note', 'createdAt']) &&
+             data.keys().hasOnly(['email', 'addedByEmail', 'note', 'createdAt']) &&
+             data.email is string &&
+             data.email.lower() == emailKey &&
+             data.addedByEmail is string &&
+             data.addedByEmail.size() >= 1 &&
+             data.addedByEmail.size() <= 200 &&
+             data.note is string &&
+             data.note.size() <= 200 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    match /freeEmails/{emailKey} {
+      allow get: if isAppOwner() ||
+                    (hasVerifiedEmail() && request.auth.token.email.lower() == emailKey);
+      allow list, delete: if isAppOwner();
+      allow create, update: if isAppOwner() && isValidFreeEmailDoc(incoming(), emailKey);
+    }
+
+    function isPendingRequestIdForUser(requestId, userId) {
+      return requestId == userId + '_pending';
+    }
+
+    // Group 1 rule contract: one deterministic request doc per user (`{uid}_pending`) prevents duplicate pending requests.
+    // Note: Group 4 updates SubscriptionRepository.kt from .add(data) to .document("${uid}_pending").set(...) to match this rule.
     match /subscriptionRequests/{requestId} {
-      allow get: if isAppOwner() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow get: if isAppOwner() ||
+                    (isSignedIn() && (
+                      (resource == null && isPendingRequestIdForUser(requestId, request.auth.uid)) ||
+                      (resource != null && existing().userId == request.auth.uid)
+                    ));
       allow list: if isAppOwner() || (isSignedIn() && existing().userId == request.auth.uid);
 
-      allow create: if isSignedIn() &&
+      allow create: if hasVerifiedEmail() &&
                        isValidId(requestId) &&
+                       isPendingRequestIdForUser(requestId, request.auth.uid) &&
                        incoming().keys().hasAll(['userId', 'email', 'displayName', 'requestedPlan', 'priceUsd', 'status', 'note', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['userId', 'email', 'displayName', 'requestedPlan', 'priceUsd', 'status', 'note', 'createdAt', 'updatedAt']) &&
                        incoming().userId == request.auth.uid &&
+                       incoming().email.lower() == request.auth.token.email.lower() &&
                        incoming().status == 'pending' &&
                        isValidSubscriptionRequest(incoming());
 
-      allow update: if isAppOwner() &&
-                       isValidId(requestId) &&
-                       incoming().userId == existing().userId &&
-                       incoming().createdAt == existing().createdAt &&
-                       isValidSubscriptionRequest(incoming());
+      allow update: if (
+                         isAppOwner() &&
+                         isValidId(requestId) &&
+                         incoming().keys().hasAll(['userId', 'email', 'displayName', 'requestedPlan', 'priceUsd', 'status', 'note', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'email', 'displayName', 'requestedPlan', 'priceUsd', 'status', 'note', 'createdAt', 'updatedAt']) &&
+                         incoming().userId == existing().userId &&
+                         incoming().email == existing().email &&
+                         incoming().requestedPlan == existing().requestedPlan &&
+                         incoming().priceUsd == existing().priceUsd &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidSubscriptionRequest(incoming())
+                       ) || (
+                         // Allow the same verified user to submit a fresh pending request only after a prior request was resolved.
+                         hasVerifiedEmail() &&
+                         isValidId(requestId) &&
+                         isPendingRequestIdForUser(requestId, request.auth.uid) &&
+                         existing().userId == request.auth.uid &&
+                         existing().status in ['approved', 'rejected'] &&
+                         incoming().keys().hasAll(['userId', 'email', 'displayName', 'requestedPlan', 'priceUsd', 'status', 'note', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'email', 'displayName', 'requestedPlan', 'priceUsd', 'status', 'note', 'createdAt', 'updatedAt']) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().email.lower() == request.auth.token.email.lower() &&
+                         incoming().status == 'pending' &&
+                         isValidSubscriptionRequest(incoming())
+                       );
 
       allow delete: if isAppOwner() && isValidId(requestId);
+    }
+
+    function ownsHubHandle(userId, hubHandle) {
+      return exists(/databases/$(database)/documents/users/$(userId)) &&
+             get(/databases/$(database)/documents/users/$(userId)).data.hubHandle == hubHandle;
+    }
+
+    // Note: Firestore Security Rules cannot iterate all elements of an arbitrary list of up to 50 link maps.
+    // Full per-item link validation and trusted view counting belong in server-side Cloud Functions (planned for P2).
+    function isValidPublicHub(data, hubHandle) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.hubHandle is string && data.hubHandle == hubHandle &&
+             data.hubHandle.size() >= 2 && data.hubHandle.size() <= 40 &&
+             data.hubHandle.matches('^[a-z0-9._\\-]+$') &&
+             data.bio is string && data.bio.size() <= 280 &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             data.links is list && data.links.size() <= 50 &&
+             (!('publicViews' in data) || (data.publicViews is int && data.publicViews >= 0)) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /publicHubs/{hubHandle} {
+      allow read: if true;
+
+      allow create: if isSignedIn() &&
+                       hasActiveAccess(request.auth.uid) &&
+                       ownsHubHandle(request.auth.uid, hubHandle) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'hubHandle', 'bio', 'links', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'hubHandle', 'bio', 'photoUrl', 'updatedAt', 'links']) &&
+                       incoming().userId == request.auth.uid &&
+                       isValidPublicHub(incoming(), hubHandle);
+
+      // Anonymous and client-side publicViews mutations are disallowed to prevent unauthorized counter manipulation.
+      // Existing publicViews values are preserved across owner SetOptions.merge() updates.
+      allow update: if isSignedIn() &&
+                       hasActiveAccess(request.auth.uid) &&
+                       ownsHubHandle(request.auth.uid, hubHandle) &&
+                       incoming().userId == request.auth.uid &&
+                       existing().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'hubHandle', 'bio', 'links', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'hubHandle', 'bio', 'photoUrl', 'updatedAt', 'links', 'publicViews']) &&
+                       !('publicViews' in incoming().diff(existing()).affectedKeys()) &&
+                       isValidPublicHub(incoming(), hubHandle);
+
+      allow delete: if isSignedIn() && existing().userId == request.auth.uid;
     }
 
     match /users/{userId} {
@@ -236,8 +364,11 @@ service cloud.firestore {
 
       allow create: if isOwner(userId) &&
                        isValidId(userId) &&
+                       hasEmailClaim() &&
                        incoming().keys().hasAll(['userId', 'email', 'displayName', 'hubHandle', 'bio', 'themeMode', 'totalVisits', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['userId', 'email', 'displayName', 'hubHandle', 'bio', 'photoUrl', 'themeMode', 'totalVisits', 'createdAt', 'updatedAt']) &&
+                       incoming().email.lower() == request.auth.token.email.lower() &&
+                       incoming().totalVisits == 0 &&
                        isValidUserProfile(incoming(), userId);
 
       allow update: if isOwner(userId) &&
@@ -245,7 +376,16 @@ service cloud.firestore {
                        isValidUserProfile(incoming(), userId) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'hubHandle', 'bio', 'photoUrl', 'themeMode', 'totalVisits', 'updatedAt']);
+                       incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'hubHandle', 'bio', 'photoUrl', 'themeMode', 'totalVisits', 'updatedAt']) &&
+                       (
+                         !('email' in incoming().diff(existing()).affectedKeys()) ||
+                         (hasEmailClaim() && incoming().email.lower() == request.auth.token.email.lower())
+                       ) &&
+                       (
+                         !('totalVisits' in incoming().diff(existing()).affectedKeys()) ||
+                         incoming().totalVisits == existing().totalVisits + 1 ||
+                         incoming().totalVisits == 0
+                       );
 
       // Prevent non-owners from deleting their profile to reset the 3-day trial
       allow delete: if isAppOwner() && isValidId(userId);
@@ -278,6 +418,7 @@ service cloud.firestore {
                          isValidId(linkId) &&
                          incoming().keys().hasAll(['userId', 'platformKey', 'title', 'handle', 'url', 'subtitle', 'colorHex', 'customPlatform', 'active', 'featured', 'sortOrder', 'visitCount', 'createdAt', 'updatedAt']) &&
                          incoming().keys().hasOnly(['userId', 'platformKey', 'title', 'handle', 'url', 'subtitle', 'colorHex', 'customPlatform', 'active', 'featured', 'sortOrder', 'visitCount', 'lastVisitedAt', 'createdAt', 'updatedAt']) &&
+                         incoming().visitCount == 0 &&
                          isValidSocialLink(incoming(), userId);
 
         allow update: if isOwner(userId) &&
@@ -288,8 +429,17 @@ service cloud.firestore {
                          incoming().createdAt == existing().createdAt &&
                          (
                            incoming().diff(existing()).affectedKeys().hasOnly(['platformKey', 'title', 'handle', 'url', 'subtitle', 'colorHex', 'customPlatform', 'active', 'featured', 'sortOrder', 'updatedAt']) ||
-                           incoming().diff(existing()).affectedKeys().hasOnly(['visitCount', 'lastVisitedAt', 'updatedAt']) ||
-                           incoming().diff(existing()).affectedKeys().hasOnly(['visitCount', 'updatedAt'])
+                           (
+                             (
+                               incoming().diff(existing()).affectedKeys().hasOnly(['visitCount', 'lastVisitedAt', 'updatedAt']) ||
+                               incoming().diff(existing()).affectedKeys().hasOnly(['visitCount', 'updatedAt'])
+                             ) &&
+                             (
+                               !('visitCount' in incoming().diff(existing()).affectedKeys()) ||
+                               incoming().visitCount == existing().visitCount + 1 ||
+                               incoming().visitCount == 0
+                             )
+                           )
                          );
 
         allow delete: if isOwner(userId) && hasActiveAccess(userId) && isValidId(linkId);

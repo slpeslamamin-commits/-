@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.runtime.Composable
@@ -10,6 +11,7 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
@@ -19,26 +21,40 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 
 /**
- * Reusable Modifier for physical USB/Bluetooth keyboards on Jetpack Compose text fields.
+ * Reusable Modifier for multi-language physical USB/Bluetooth keyboards on Jetpack Compose text fields.
  *
- * - Intercepts Key.Tab (KeyDown): moves focus to Previous if Shift is pressed, else Next.
- * - Intercepts Key.Enter / Key.NumPadEnter (KeyDown):
- *   - On single-line fields (default): calls [onEnterAction] or moves focus to Next.
- *   - On multi-line fields ([singleLine] = false): lets plain Enter insert a newline and triggers
- *     [onEnterAction] (or clears focus) on Ctrl/Cmd+Enter.
- * - Intercepts Key.Escape (KeyDown): invokes [onEscapeAction] or clears focus via LocalFocusManager.
- * - Leaves all printable Unicode characters (Arabic, English, digits, symbols) untouched.
+ * - Only handles Key.Tab (Next / Shift+Tab Previous), single-line Key.Enter / Key.NumPadEnter,
+ *   and Key.Escape (clear focus or [onEscapeAction]).
+ * - Never intercepts or consumes language-switching shortcuts (Alt+Shift, Ctrl+Space, Shift+Space,
+ *   Meta+Space, Key.LanguageSwitch, KEYCODE_SWITCH_CHARSET) or any Ctrl/Alt/Meta combination.
+ * - Ignores canceled events or events while IME composition is active so Arabic/diacritics/predictive
+ *   typing works cleanly across all device layouts.
  */
 @Composable
 fun Modifier.hardwareKeyboardSupport(
     onEnterAction: (() -> Unit)? = null,
     moveToNextOnTab: Boolean = true,
     singleLine: Boolean = true,
+    isComposing: Boolean = false,
     onEscapeAction: (() -> Unit)? = null
 ): Modifier {
     val focusManager = LocalFocusManager.current
     return this.onPreviewKeyEvent { event ->
         if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+        if (event.nativeKeyEvent.isCanceled || isComposing) return@onPreviewKeyEvent false
+
+        val nativeKeyCode = event.nativeKeyEvent.keyCode
+        if (
+            event.key == Key.LanguageSwitch ||
+            nativeKeyCode == AndroidKeyEvent.KEYCODE_LANGUAGE_SWITCH ||
+            nativeKeyCode == AndroidKeyEvent.KEYCODE_SWITCH_CHARSET ||
+            event.isCtrlPressed ||
+            event.isAltPressed ||
+            event.isMetaPressed ||
+            (event.key == Key.Spacebar && event.isShiftPressed)
+        ) {
+            return@onPreviewKeyEvent false
+        }
 
         when (event.key) {
             Key.Tab -> {
@@ -56,18 +72,11 @@ fun Modifier.hardwareKeyboardSupport(
             }
 
             Key.Enter, Key.NumPadEnter -> {
-                val shouldHandle = if (singleLine) {
-                    !event.isShiftPressed
-                } else {
-                    event.isCtrlPressed || event.isMetaPressed
-                }
-                if (shouldHandle) {
+                if (singleLine && !event.isShiftPressed) {
                     if (onEnterAction != null) {
                         onEnterAction()
-                    } else if (singleLine) {
-                        focusManager.moveFocus(FocusDirection.Next)
                     } else {
-                        focusManager.clearFocus()
+                        focusManager.moveFocus(FocusDirection.Next)
                     }
                     true
                 } else {
@@ -91,14 +100,30 @@ fun Modifier.hardwareKeyboardSupport(
 
 /**
  * Sheet/dialog-level physical keyboard shortcuts (e.g. Escape to dismiss, Ctrl/Cmd+S to save).
+ * Never consumes language-switching shortcuts or Alt combinations.
  */
 fun Modifier.externalKeyboardSheetShortcuts(
     onEscape: (() -> Unit)? = null,
     onSave: (() -> Unit)? = null
 ): Modifier = this.onPreviewKeyEvent { event ->
-    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+    if (event.type != KeyEventType.KeyDown || event.nativeKeyEvent.isCanceled) {
+        return@onPreviewKeyEvent false
+    }
+    val nativeKeyCode = event.nativeKeyEvent.keyCode
+    if (
+        event.isAltPressed ||
+        event.key == Key.LanguageSwitch ||
+        event.key == Key.Spacebar ||
+        nativeKeyCode == AndroidKeyEvent.KEYCODE_LANGUAGE_SWITCH ||
+        nativeKeyCode == AndroidKeyEvent.KEYCODE_SWITCH_CHARSET
+    ) {
+        return@onPreviewKeyEvent false
+    }
     when {
-        event.key == Key.Escape && onEscape != null -> {
+        event.key == Key.Escape &&
+            !event.isCtrlPressed &&
+            !event.isMetaPressed &&
+            onEscape != null -> {
             onEscape()
             true
         }

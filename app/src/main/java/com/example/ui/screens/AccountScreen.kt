@@ -35,6 +35,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -64,16 +65,20 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.AccessState
+import com.example.data.FreeEmailEntry
 import com.example.data.SubscriptionRequest
 import com.example.data.UiState
 import com.example.data.UserProfile
 import com.example.data.formatRelativeTime
+import com.example.data.isAppOwnerEmail
 import com.example.i18n.AppLanguages
 import com.example.i18n.LocalAppStrings
 import com.example.ui.components.IntellectualPropertyCard
@@ -88,12 +93,17 @@ fun AccountScreen(
     profileState: UiState<UserProfile?>,
     accessState: AccessState,
     ownerRequests: List<SubscriptionRequest>,
+    ownerFreeEmails: List<FreeEmailEntry> = emptyList(),
+    busyRequestId: String? = null,
+    isBusyFreeEmails: Boolean = false,
     themeMode: String,
     languageCode: String,
     isSaving: Boolean,
     onOpenUpgrade: () -> Unit,
     onApproveRequest: (SubscriptionRequest) -> Unit,
     onRejectRequest: (SubscriptionRequest) -> Unit,
+    onAddFreeEmail: (email: String, note: String) -> Unit = { _, _ -> },
+    onRemoveFreeEmail: (email: String) -> Unit = {},
     onOpenLanguagePicker: () -> Unit,
     onSaveProfile: (displayName: String, hubHandle: String, bio: String) -> Unit,
     onThemeModeChange: (String) -> Unit,
@@ -247,14 +257,19 @@ fun AccountScreen(
                 )
             }
 
-            // Owner-only Upgrade Requests Approval Panel (slpeslamamin@gmail.com)
-            if (accessState is AccessState.OwnerFree) {
+            // Owner-only Upgrade Requests Approval & Free Email Whitelist Panel (slpeslamamin@gmail.com)
+            if (isAppOwnerEmail(userEmail) && accessState is AccessState.OwnerFree) {
                 item {
                     OwnerRequestsPanel(
                         requests = ownerRequests,
                         languageCode = languageCode,
                         onApprove = onApproveRequest,
-                        onReject = onRejectRequest
+                        onReject = onRejectRequest,
+                        freeEmails = ownerFreeEmails,
+                        onAddFreeEmail = onAddFreeEmail,
+                        onRemoveFreeEmail = onRemoveFreeEmail,
+                        busyRequestId = busyRequestId,
+                        isBusyFreeEmails = isBusyFreeEmails
                     )
                 }
             }
@@ -415,8 +430,12 @@ fun AccountScreen(
                             value = displayName,
                             onValueChange = { displayName = it.take(80) },
                             label = { Text(strings.accountNameLabel) },
+                            textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Text,
+                                imeAction = ImeAction.Next
+                            ),
                             keyboardActions = KeyboardActions(
                                 onNext = { focusManager.moveFocus(FocusDirection.Down) }
                             ),
@@ -435,8 +454,12 @@ fun AccountScreen(
                                 onValueChange = { hubHandle = it.take(40) },
                                 label = { Text(strings.accountHandleLabel) },
                                 prefix = { Text("@") },
+                                textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
                                 singleLine = true,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Text,
+                                    imeAction = ImeAction.Next
+                                ),
                                 keyboardActions = KeyboardActions(
                                     onNext = { focusManager.moveFocus(FocusDirection.Down) }
                                 ),
@@ -454,9 +477,13 @@ fun AccountScreen(
                             value = bio,
                             onValueChange = { bio = it.take(280) },
                             label = { Text(strings.accountBioLabel) },
+                            textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
                             minLines = 2,
                             maxLines = 4,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Text,
+                                imeAction = ImeAction.Default
+                            ),
                             keyboardActions = KeyboardActions(
                                 onDone = {
                                     focusManager.clearFocus()

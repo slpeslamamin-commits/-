@@ -23,12 +23,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.AccessState
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private fun formatExpiryDate(millis: Long): String {
+    val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    return formatter.format(Date(millis))
+}
 
 @Composable
 fun SubscriptionStatusCard(
@@ -70,13 +79,13 @@ fun SubscriptionStatusCard(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (isArabic) "حساب المالك · مجاني بالكامل مدى الحياة" else "Owner Account · Free Forever",
+                            text = if (isArabic) "وصول مجاني كامل مدى الحياة" else "Full Lifetime Free Access",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                         Text(
-                            text = if (isArabic) "جميع المميزات والذكاء الاصطناعي مفتوحة بدون حدود" else "All features & AI unlocked with no limits",
+                            text = if (isArabic) "حساب المالك · جميع المميزات والذكاء الاصطناعي مفتوحة بدون حدود" else "Owner account · All features & AI unlocked with no limits",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                         )
@@ -85,7 +94,58 @@ fun SubscriptionStatusCard(
             }
         }
 
+        AccessState.LifetimeFree -> {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.78f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)),
+                modifier = modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.tertiary),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Verified,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onTertiary
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isArabic) "وصول مجاني كامل مدى الحياة" else "Full Lifetime Free Access",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                        Text(
+                            text = if (isArabic) {
+                                "تم تفعيل حسابك مجاناً بالكامل من المالك بدون اشتراك أو عد تنازلي"
+                            } else {
+                                "All features unlocked permanently by the app owner"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+                        )
+                    }
+                }
+            }
+        }
+
         is AccessState.ActivePaid -> {
+            val expiryLabel = remember(accessState.expiresAtMillis) {
+                formatExpiryDate(accessState.expiresAtMillis)
+            }
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.75f),
@@ -95,9 +155,9 @@ fun SubscriptionStatusCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
+                        .padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.WorkspacePremium,
@@ -118,12 +178,18 @@ fun SubscriptionStatusCard(
                         )
                         Text(
                             text = if (isArabic) {
-                                "متبقي ${accessState.remainingDays} يوم في اشتراكك النشط"
+                                "متبقي ${accessState.remainingDays} يوم · ينتهي في $expiryLabel"
                             } else {
-                                "${accessState.remainingDays} days remaining on active plan"
+                                "${accessState.remainingDays} days left · Expires $expiryLabel"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+                        )
+                    }
+                    FilledTonalButton(onClick = onOpenUpgrade) {
+                        Text(
+                            text = if (isArabic) "تجديد أو ترقية" else "Renew",
+                            maxLines = 1
                         )
                     }
                 }
@@ -158,10 +224,10 @@ fun SubscriptionStatusCard(
                             color = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                         val leftText = if (isArabic) {
-                            if (accessState.remainingDays >= 1) "متبقي ${accessState.remainingDays} يوم (${accessState.remainingHours} ساعة)"
-                            else "متبقي ${accessState.remainingHours} ساعة"
+                            if (accessState.remainingDays >= 1) "متبقي ${accessState.remainingDays} يوم (${accessState.remainingHours} ساعة) · اشترك الآن قبل انتهاء التجربة"
+                            else "متبقي ${accessState.remainingHours} ساعة · اشترك الآن قبل انتهاء التجربة"
                         } else {
-                            "${accessState.remainingHours}h remaining"
+                            "${accessState.remainingHours}h remaining · Subscribe before trial ends"
                         }
                         Text(
                             text = leftText,

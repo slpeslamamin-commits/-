@@ -105,6 +105,12 @@ fun attemptAutoSignIn(
     }
 
     scope.launch {
+        val currentAfterLaunch = Firebase.auth.currentUser
+        if (currentAfterLaunch != null) {
+            saveLastSignedInEmail(context, currentAfterLaunch.email)
+            onAuthSuccess()
+            return@launch
+        }
         try {
             // Step 1: Fast zero-tap sign-in with an already-authorized Google account
             val authorizedOption = GetGoogleIdOption.Builder()

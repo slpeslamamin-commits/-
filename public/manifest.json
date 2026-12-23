@@ -1,0 +1,27 @@
+{
+  "name": "رابطي · مركز روابطك",
+  "short_name": "رابطي",
+  "description": "منصتك الموحدة لإدارة ومشاركة جميع روابطك وحساباتك الاجتماعية",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "dir": "rtl",
+  "lang": "ar",
+  "background_color": "#0B0E1D",
+  "theme_color": "#0B0E1D",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

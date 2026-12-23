@@ -7,10 +7,13 @@ import com.example.ai.GrowthAiService
 import com.example.data.AutomationConfig
 import com.example.data.CompetitorInsight
 import com.example.data.ContentSuggestion
+import com.example.data.GeneratedMediaIdea
 import com.example.data.GrowthRepository
 import com.example.data.ScheduledPost
+import com.example.data.SocialLink
 import com.example.data.UiState
 import com.example.data.dayKeyWithOffset
+import com.example.data.sanitizePlatformKey
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -33,6 +36,9 @@ class GrowthViewModel(
 
     private val _isAnalyzingCompetitor = MutableStateFlow(false)
     val isAnalyzingCompetitor: StateFlow<Boolean> = _isAnalyzingCompetitor.asStateFlow()
+
+    private val _isDiscoveringCompetitors = MutableStateFlow(false)
+    val isDiscoveringCompetitors: StateFlow<Boolean> = _isDiscoveringCompetitors.asStateFlow()
 
     private val _isGeneratingIdeas = MutableStateFlow(false)
     val isGeneratingIdeas: StateFlow<Boolean> = _isGeneratingIdeas.asStateFlow()
@@ -149,6 +155,158 @@ class GrowthViewModel(
     fun deleteCompetitor(competitorId: String) {
         viewModelScope.launch {
             repository.deleteCompetitor(currentUserId, competitorId)
+        }
+    }
+
+    fun autoDiscoverCompetitors(
+        nicheInput: String,
+        profileBio: String,
+        profileName: String,
+        userLinks: List<SocialLink>,
+        platformKey: String,
+        region: String,
+        languageCode: String
+    ) {
+        val isArabic = languageCode.lowercase() == "ar"
+        val inferredFromLinks = userLinks
+            .filter { it.active }
+            .mapNotNull { it.subtitle.takeIf { s -> s.isNotBlank() } ?: it.title.takeIf { t -> t.isNotBlank() } }
+            .distinct()
+            .take(3)
+            .joinToString(" / ")
+
+        val effectiveNiche = when {
+            nicheInput.isNotBlank() -> nicheInput.trim()
+            profileBio.isNotBlank() -> profileBio.trim().take(80)
+            inferredFromLinks.isNotBlank() -> inferredFromLinks.take(80)
+            else -> ""
+        }
+
+        if (effectiveNiche.isBlank()) {
+            val msg = if (isArabic) {
+                "أدخل المجال/التخصص أو أضف نبذة وروابط في حسابك للاكتشاف التلقائي."
+            } else {
+                "Enter a niche or add a bio/connected links in your account first."
+            }
+            _aiError.value = msg
+            viewModelScope.launch { _messages.emit(msg) }
+            return
+        }
+
+        val linksSummary = buildString {
+            if (profileName.isNotBlank()) appendLine("Profile Name: ${profileName.trim().take(80)}")
+            if (profileBio.isNotBlank()) appendLine("Bio: ${profileBio.trim().take(280)}")
+            val activeLinks = userLinks.filter { it.active }.take(10)
+            if (activeLinks.isNotEmpty()) {
+                appendLine("Connected Links:")
+                activeLinks.forEach { link ->
+                    val desc = listOfNotNull(
+                        link.title.takeIf { it.isNotBlank() },
+                        link.handle.takeIf { it.isNotBlank() },
+                        link.subtitle.takeIf { it.isNotBlank() }
+                    ).joinToString(" - ")
+                    appendLine("* ${link.platformKey}: $desc")
+                }
+            }
+        }.trim()
+
+        viewModelScope.launch {
+            _isDiscoveringCompetitors.value = true
+            _aiError.value = null
+            try {
+                val discovered = aiService.autoDiscoverCompetitors(
+                    niche = effectiveNiche,
+                    platform = platformKey,
+                    targetMarket = region.ifBlank { "Global" },
+                    userLinksSummary = linksSummary,
+                    languageCode = languageCode
+                )
+                if (discovered.isEmpty()) {
+                    val emptyMsg = if (isArabic) {
+                        "لم يتم العثور على اقتراحات، جرّب توضيح المجال أكثر."
+                    } else {
+                        "No competitor benchmarks returned. Try refining your niche."
+                    }
+                    _aiError.value = emptyMsg
+                    _messages.emit(emptyMsg)
+                } else {
+                    repository.saveCompetitors(currentUserId, discovered)
+                        .onSuccess {
+                            _messages.emit(
+                                if (isArabic) "تم اكتشاف وتحليل ${discovered.size} منافسين استراتيجيين وحفظهم ✓"
+                                else "Discovered & analyzed ${discovered.size} strategic competitors ✓"
+                            )
+                        }
+                        .onFailure { err ->
+                            val errMsg = err.message ?: if (isArabic) "تعذر حفظ النتائج." else "Could not save results."
+                            _aiError.value = errMsg
+                            _messages.emit(errMsg)
+                        }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Auto-discover competitors failed", e)
+                val errMsg = e.message ?: if (isArabic) {
+                    "تعذر اكتشاف المنافسين بالذكاء الاصطناعي."
+                } else {
+                    "AI competitor discovery failed."
+                }
+                _aiError.value = errMsg
+                _messages.emit(errMsg)
+            } finally {
+                _isDiscoveringCompetitors.value = false
+            }
+        }
+    }
+
+    fun convertCompetitorToIdea(competitor: CompetitorInsight, languageCode: String) {
+        val isArabic = languageCode.lowercase() == "ar"
+        val extractedTime = Regex("\\b([01]?\\d|2[0-3]):[0-5]\\d\\b")
+            .find(competitor.postingFrequency)?.value ?: "19:00"
+        val platformKey = sanitizePlatformKey(competitor.platformKey)
+        val ideaTitle = if (isArabic) {
+            "فكرة متفوقة على: ${competitor.name}".take(140)
+        } else {
+            "Outperform angle: ${competitor.name}".take(140)
+        }
+        val ideaCaption = buildString {
+            if (competitor.strengths.isNotBlank()) appendLine(competitor.strengths)
+            if (competitor.recommendedStrategy.isNotBlank()) appendLine(competitor.recommendedStrategy)
+        }.trim().take(1500)
+        val ideaPrompt = competitor.contentGaps.ifBlank { competitor.recommendedStrategy }.take(1000)
+        val tagNiche = competitor.niche.replace(Regex("[^\\p{L}\\p{N}]"), "").take(24)
+        val hashtags = listOfNotNull(
+            tagNiche.takeIf { it.isNotBlank() }?.let { "#$it" },
+            "#$platformKey",
+            "#ContentGrowth"
+        ).joinToString(" ").take(400)
+
+        val idea = GeneratedMediaIdea(
+            mediaType = if (platformKey == "youtube") "long_video" else "short_video",
+            title = ideaTitle,
+            hook = competitor.viralHooks.take(300),
+            visualPrompt = ideaPrompt,
+            caption = ideaCaption,
+            hashtags = hashtags,
+            targetPlatform = platformKey,
+            bestTimeLabel = extractedTime,
+            estimatedReach = if (isArabic) "استراتيجية AI" else "AI Strategy"
+        )
+
+        viewModelScope.launch {
+            repository.saveSuggestions(currentUserId, listOf(idea))
+                .onSuccess {
+                    _messages.emit(
+                        if (isArabic) "تم تحويل التحليل إلى فكرة في قسم الأفكار ✓"
+                        else "Sent to Ideas tab ✓"
+                    )
+                }
+                .onFailure { err ->
+                    val msg = err.message ?: if (isArabic) "تعذر حفظ الفكرة." else "Could not save idea."
+                    _aiError.value = msg
+                    _messages.emit(msg)
+                }
         }
     }
 

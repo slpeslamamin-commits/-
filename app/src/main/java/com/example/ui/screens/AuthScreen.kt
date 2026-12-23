@@ -65,8 +65,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Size
 import com.example.R
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import com.example.auth.attemptAutoSignIn
 import com.example.auth.getLastSignedInEmail
 import com.example.auth.onGoogleSignInClicked
@@ -87,19 +91,23 @@ fun AuthScreen(
     val strings = LocalAppStrings.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
-    val lastSignedInEmail = remember(context) { getLastSignedInEmail(context) }
+    val credentialManager = remember(context) { lazy { CredentialManager.create(context) } }
+    var lastSignedInEmail by remember { mutableStateOf<String?>(null) }
 
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var autoPickerLaunched by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(context) {
+        lastSignedInEmail = withContext(Dispatchers.IO) { getLastSignedInEmail(context) }
+    }
 
     fun launchGoogleSignIn() {
         errorMessage = null
         isLoading = true
         onGoogleSignInClicked(
             context = context,
-            credentialManager = credentialManager,
+            credentialManager = credentialManager.value,
             onAuthSuccess = {
                 isLoading = false
                 onAuthSuccess()
@@ -118,14 +126,14 @@ fun AuthScreen(
     LaunchedEffect(Unit) {
         if (!autoPickerLaunched) {
             autoPickerLaunched = true
-            // Wait for the Activity window to draw & sync its initial SurfaceSyncGroup frame
-            // before opening the Credential Manager system overlay sheet.
+            // Wait past the Activity's 1000ms SurfaceSyncGroup window sync before
+            // opening the Credential Manager system overlay sheet.
             withFrameNanos { }
-            delay(450L)
+            delay(1800L)
             isLoading = true
             attemptAutoSignIn(
                 context = context,
-                credentialManager = credentialManager,
+                credentialManager = credentialManager.value,
                 onAuthSuccess = {
                     isLoading = false
                     onAuthSuccess()
@@ -150,7 +158,13 @@ fun AuthScreen(
                 .height(270.dp)
         ) {
             AsyncImage(
-                model = R.drawable.img_hub_banner,
+                model = remember(context) {
+                    ImageRequest.Builder(context)
+                        .data(R.drawable.img_hub_banner)
+                        .size(Size(960, 540))
+                        .crossfade(false)
+                        .build()
+                },
                 contentDescription = stringResource(R.string.cd_profile_banner),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
@@ -220,7 +234,13 @@ fun AuthScreen(
                     border = BorderStroke(2.dp, MaterialTheme.colorScheme.surface)
                 ) {
                     AsyncImage(
-                        model = R.drawable.img_app_icon,
+                        model = remember(context) {
+                            ImageRequest.Builder(context)
+                                .data(R.drawable.img_app_icon)
+                                .size(Size(256, 256))
+                                .crossfade(false)
+                                .build()
+                        },
                         contentDescription = stringResource(R.string.cd_app_logo),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.size(88.dp)
@@ -308,7 +328,8 @@ fun AuthScreen(
                     }
                 }
 
-                if (!lastSignedInEmail.isNullOrBlank()) {
+                val savedEmail = lastSignedInEmail
+                if (!savedEmail.isNullOrBlank()) {
                     Surface(
                         onClick = { if (!isLoading) launchGoogleSignIn() },
                         shape = RoundedCornerShape(100.dp),
@@ -337,7 +358,7 @@ fun AuthScreen(
                             )
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                 Text(
-                                    text = lastSignedInEmail,
+                                    text = savedEmail,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,

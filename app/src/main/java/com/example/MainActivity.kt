@@ -54,10 +54,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -66,7 +68,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.credentials.CredentialManager
-import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -104,12 +105,18 @@ import com.example.ui.screens.StudioScreen
 import com.example.ui.theme.LinkHubTheme
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 private sealed interface HardwareShortcut {
     data class SwitchTab(val route: String) : HardwareShortcut
@@ -141,7 +148,16 @@ class MainActivity : ComponentActivity() {
     private val hardwareShortcuts = MutableSharedFlow<HardwareShortcut>(extraBufferCapacity = 4)
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_DOWN && event.isCtrlPressed && !event.isAltPressed) {
+        if (
+            event.action == KeyEvent.ACTION_DOWN &&
+            !event.isCanceled &&
+            event.isCtrlPressed &&
+            !event.isAltPressed &&
+            !event.isMetaPressed &&
+            event.keyCode != KeyEvent.KEYCODE_LANGUAGE_SWITCH &&
+            event.keyCode != KeyEvent.KEYCODE_SWITCH_CHARSET &&
+            event.keyCode != KeyEvent.KEYCODE_SPACE
+        ) {
             val shortcut = when (event.keyCode) {
                 KeyEvent.KEYCODE_1 -> HardwareShortcut.SwitchTab(HubDestination.HUB.route)
                 KeyEvent.KEYCODE_2 -> HardwareShortcut.SwitchTab(HubDestination.PLATFORMS.route)
@@ -190,9 +206,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        // Defer App Check disk I/O + setup until after the first frame commits
+        // Defer App Check disk I/O + provider install well past initial SurfaceSyncGroup window sync
         window.decorView.post {
             lifecycleScope.launch {
+                delay(1800L)
                 configureAppCheckAsync(applicationContext, intent)
             }
         }
@@ -209,8 +226,8 @@ private fun AppContent(
     onLanguageChange: (String) -> Unit
 ) {
     val context = LocalContext.current
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
-    var authResolved by remember { mutableStateOf(Firebase.auth.currentUser != null) }
+    var currentUser by remember { mutableStateOf<FirebaseUser?>(null) }
+    var authResolved by remember { mutableStateOf(false) }
     var showLanguagePicker by remember { mutableStateOf(false) }
 
     LaunchedEffect(hardwareShortcuts) {
@@ -221,25 +238,41 @@ private fun AppContent(
         }
     }
 
-    LaunchedEffect(Unit) {
-        // Wait briefly for Firebase Auth persisted state to settle before showing AuthScreen
-        if (!authResolved) {
-            delay(600L)
-            authResolved = true
-        }
-    }
+    val scope = rememberCoroutineScope()
 
-    DisposableEffect(context) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            val resolvedUser = auth.currentUser
+    LaunchedEffect(context) {
+        // Commit initial frames before touching Firebase Auth disk/GMS init
+        withFrameNanos { }
+        withFrameNanos { }
+        val auth = withContext(Dispatchers.IO) { Firebase.auth }
+        val initialCallback = CompletableDeferred<FirebaseUser?>()
+        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+            val resolvedUser = firebaseAuth.currentUser
             currentUser = resolvedUser
             if (resolvedUser != null) {
-                saveLastSignedInEmail(context, resolvedUser.email)
-                authResolved = true
+                val emailToSave = resolvedUser.email
+                scope.launch(Dispatchers.IO) {
+                    saveLastSignedInEmail(context, emailToSave)
+                }
+            }
+            if (!initialCallback.isCompleted) {
+                initialCallback.complete(resolvedUser)
             }
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+        auth.addAuthStateListener(listener)
+        try {
+            // Only leave the loading state after the initial AuthStateListener callback fires
+            val firstUser = withTimeoutOrNull(2500L) { initialCallback.await() } ?: auth.currentUser
+            currentUser = firstUser
+            if (firstUser != null) {
+                withContext(Dispatchers.IO) { saveLastSignedInEmail(context, firstUser.email) }
+            }
+            authResolved = true
+            // Continue listening for explicit sign-in / sign-out changes
+            awaitCancellation()
+        } finally {
+            auth.removeAuthStateListener(listener)
+        }
     }
 
     val user = currentUser
@@ -258,7 +291,10 @@ private fun AppContent(
             onToggleTheme = onLocalThemeChange,
             onAuthSuccess = {
                 val restored = Firebase.auth.currentUser
-                saveLastSignedInEmail(context, restored?.email)
+                val emailToSave = restored?.email
+                scope.launch(Dispatchers.IO) {
+                    saveLastSignedInEmail(context, emailToSave)
+                }
                 currentUser = restored
                 authResolved = true
             }
@@ -303,20 +339,31 @@ private fun AuthenticatedHubShell(
     val strings = LocalAppStrings.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) { lazy { CredentialManager.create(context.applicationContext) } }
+    val firestoreDb by produceState<FirebaseFirestore?>(initialValue = null, context) {
+        val dbId = context.applicationContext.getString(R.string.firestore_database_id)
+        value = withContext(Dispatchers.IO) {
+            FirebaseFirestore.getInstance(dbId)
+        }
+    }
+    val readyDb = firestoreDb
+    if (readyDb == null) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+        }
+        return
+    }
     val snackbarHostState = remember { SnackbarHostState() }
 
     val viewModel: LinkHubViewModel = viewModel(
         key = currentUserId,
         factory = viewModelFactory {
             initializer {
-                val app = checkNotNull(this[APPLICATION_KEY]) {
-                    "APPLICATION_KEY missing from CreationExtras"
-                }
-                val databaseId = app.getString(R.string.firestore_database_id)
-                val db = FirebaseFirestore.getInstance(databaseId)
                 LinkHubViewModel(
-                    repository = LinkHubRepository(db),
+                    repository = LinkHubRepository(readyDb),
                     themePreferences = themePreferences,
                     currentUserId = currentUserId
                 )
@@ -328,13 +375,8 @@ private fun AuthenticatedHubShell(
         key = "growth_$currentUserId",
         factory = viewModelFactory {
             initializer {
-                val app = checkNotNull(this[APPLICATION_KEY]) {
-                    "APPLICATION_KEY missing from CreationExtras"
-                }
-                val databaseId = app.getString(R.string.firestore_database_id)
-                val db = FirebaseFirestore.getInstance(databaseId)
                 GrowthViewModel(
-                    repository = GrowthRepository(db),
+                    repository = GrowthRepository(readyDb),
                     aiService = GrowthAiService(),
                     currentUserId = currentUserId
                 )
@@ -346,13 +388,8 @@ private fun AuthenticatedHubShell(
         key = "sub_$currentUserId",
         factory = viewModelFactory {
             initializer {
-                val app = checkNotNull(this[APPLICATION_KEY]) {
-                    "APPLICATION_KEY missing from CreationExtras"
-                }
-                val databaseId = app.getString(R.string.firestore_database_id)
-                val db = FirebaseFirestore.getInstance(databaseId)
                 SubscriptionViewModel(
-                    repository = SubscriptionRepository(db),
+                    repository = SubscriptionRepository(readyDb),
                     currentUserId = currentUserId,
                     currentUserEmail = userEmail
                 )
@@ -372,6 +409,9 @@ private fun AuthenticatedHubShell(
     val accessState by subscriptionViewModel.accessState.collectAsStateWithLifecycle()
     val ownRequests by subscriptionViewModel.ownRequests.collectAsStateWithLifecycle()
     val ownerRequests by subscriptionViewModel.allRequestsForOwner.collectAsStateWithLifecycle()
+    val ownerFreeEmails by subscriptionViewModel.freeEmailsForOwner.collectAsStateWithLifecycle()
+    val busyRequestId by subscriptionViewModel.busyRequestId.collectAsStateWithLifecycle()
+    val isBusyFreeEmails by subscriptionViewModel.isBusyFreeEmails.collectAsStateWithLifecycle()
     val isSubmittingUpgrade by subscriptionViewModel.isSubmitting.collectAsStateWithLifecycle()
     var showUpgradeModal by rememberSaveable { mutableStateOf(false) }
 
@@ -381,6 +421,7 @@ private fun AuthenticatedHubShell(
     val automationConfigState by growthViewModel.automationConfigState.collectAsStateWithLifecycle()
     val adaptedCaptions by growthViewModel.adaptedCaptions.collectAsStateWithLifecycle()
     val isAnalyzingCompetitor by growthViewModel.isAnalyzingCompetitor.collectAsStateWithLifecycle()
+    val isDiscoveringCompetitors by growthViewModel.isDiscoveringCompetitors.collectAsStateWithLifecycle()
     val isGeneratingIdeas by growthViewModel.isGeneratingIdeas.collectAsStateWithLifecycle()
     val isGeneratingSchedule by growthViewModel.isGeneratingSchedule.collectAsStateWithLifecycle()
     val isAdaptingPost by growthViewModel.isAdaptingPost.collectAsStateWithLifecycle()
@@ -434,12 +475,13 @@ private fun AuthenticatedHubShell(
             },
             onSignOut = {
                 signOut(
-                    credentialManager = credentialManager,
+                    credentialManager = credentialManager.value,
                     scope = scope,
                     context = context.applicationContext
                 )
             },
-            onDismiss = null
+            onDismiss = null,
+            accessState = accessState
         )
         return
     }
@@ -458,12 +500,13 @@ private fun AuthenticatedHubShell(
             },
             onSignOut = {
                 signOut(
-                    credentialManager = credentialManager,
+                    credentialManager = credentialManager.value,
                     scope = scope,
                     context = context.applicationContext
                 )
             },
-            onDismiss = { showUpgradeModal = false }
+            onDismiss = { showUpgradeModal = false },
+            accessState = accessState
         )
         return
     }
@@ -670,6 +713,7 @@ private fun AuthenticatedHubShell(
                                     automationConfig = autoConfig,
                                     adaptedCaptions = adaptedCaptions,
                                     isAnalyzingCompetitor = isAnalyzingCompetitor,
+                                    isDiscoveringCompetitors = isDiscoveringCompetitors,
                                     isGeneratingIdeas = isGeneratingIdeas,
                                     isGeneratingSchedule = isGeneratingSchedule,
                                     isAdaptingPost = isAdaptingPost,
@@ -678,6 +722,21 @@ private fun AuthenticatedHubShell(
                                     onDismissError = growthViewModel::clearAiError,
                                     onAnalyzeCompetitor = { name, platformKey, region, niche, handle ->
                                         growthViewModel.analyzeCompetitor(name, platformKey, region, niche, handle, languageCode)
+                                    },
+                                    onAutoDiscoverCompetitors = { niche, platformKey, region ->
+                                        val profile = (profileState as? UiState.Success)?.data
+                                        growthViewModel.autoDiscoverCompetitors(
+                                            nicheInput = niche,
+                                            profileBio = profile?.bio.orEmpty(),
+                                            profileName = profile?.displayName.orEmpty(),
+                                            userLinks = linked,
+                                            platformKey = platformKey,
+                                            region = region,
+                                            languageCode = languageCode
+                                        )
+                                    },
+                                    onSendCompetitorToIdeas = { competitor ->
+                                        growthViewModel.convertCompetitorToIdea(competitor, languageCode)
                                     },
                                     onDeleteCompetitor = growthViewModel::deleteCompetitor,
                                     onGenerateIdeas = { niche, region ->
@@ -760,6 +819,9 @@ private fun AuthenticatedHubShell(
                                 profileState = profileState,
                                 accessState = accessState,
                                 ownerRequests = ownerRequests,
+                                ownerFreeEmails = ownerFreeEmails,
+                                busyRequestId = busyRequestId,
+                                isBusyFreeEmails = isBusyFreeEmails,
                                 themeMode = effectiveTheme,
                                 languageCode = languageCode,
                                 isSaving = isSaving,
@@ -770,12 +832,18 @@ private fun AuthenticatedHubShell(
                                 onRejectRequest = { req ->
                                     subscriptionViewModel.rejectRequest(req, languageCode)
                                 },
+                                onAddFreeEmail = { email, note ->
+                                    subscriptionViewModel.addFreeEmail(email, note, languageCode)
+                                },
+                                onRemoveFreeEmail = { email ->
+                                    subscriptionViewModel.removeFreeEmail(email, languageCode)
+                                },
                                 onOpenLanguagePicker = onOpenLanguagePicker,
                                 onSaveProfile = viewModel::updateProfile,
                                 onThemeModeChange = viewModel::updateThemeMode,
                                 onSignOut = {
                                     signOut(
-                                        credentialManager = credentialManager,
+                                        credentialManager = credentialManager.value,
                                         scope = scope,
                                         context = context.applicationContext
                                     )

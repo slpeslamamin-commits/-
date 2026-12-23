@@ -45,6 +45,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -53,6 +54,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -67,12 +69,15 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.data.AutomationConfig
@@ -231,8 +236,12 @@ fun CrossPostSection(
                         value = title,
                         onValueChange = { title = it },
                         label = { Text(studio.crossPostTitleLabel) },
+                        textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Text,
+                            imeAction = ImeAction.Next
+                        ),
                         keyboardActions = KeyboardActions(
                             onNext = { focusManager.moveFocus(FocusDirection.Down) }
                         ),
@@ -250,6 +259,7 @@ fun CrossPostSection(
                         onValueChange = { caption = it },
                         label = { Text(studio.crossCaptionLabel) },
                         placeholder = { Text(studio.crossCaptionHint) },
+                        textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
                         minLines = 3,
                         maxLines = 6,
                         keyboardOptions = KeyboardOptions(
@@ -518,39 +528,42 @@ fun CrossPostSection(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            OutlinedTextField(
-                                value = webhookUrl,
-                                onValueChange = { webhookUrl = it },
-                                label = { Text(studio.crossWebhookUrlLabel) },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Uri,
-                                    imeAction = ImeAction.Done
-                                ),
-                                keyboardActions = KeyboardActions(
-                                    onDone = {
-                                        focusManager.clearFocus()
-                                        keyboardController?.hide()
-                                    }
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .hardwareKeyboardSupport(
-                                        onEnterAction = {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                OutlinedTextField(
+                                    value = webhookUrl,
+                                    onValueChange = { webhookUrl = it },
+                                    label = { Text(studio.crossWebhookUrlLabel) },
+                                    textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Uri,
+                                        imeAction = ImeAction.Done
+                                    ),
+                                    keyboardActions = KeyboardActions(
+                                        onDone = {
                                             focusManager.clearFocus()
                                             keyboardController?.hide()
-                                            onSaveAutomation(
-                                                autoSendWebhook,
-                                                webhookUrl.trim(),
-                                                automationConfig?.defaultRegion ?: "Global",
-                                                automationConfig?.defaultNiche.orEmpty(),
-                                                selectedTargets.toList()
-                                            )
-                                        },
-                                        moveToNextOnTab = true
-                                    )
-                                    .testTag("webhook_url_input")
-                            )
+                                        }
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .hardwareKeyboardSupport(
+                                            onEnterAction = {
+                                                focusManager.clearFocus()
+                                                keyboardController?.hide()
+                                                onSaveAutomation(
+                                                    autoSendWebhook,
+                                                    webhookUrl.trim(),
+                                                    automationConfig?.defaultRegion ?: "Global",
+                                                    automationConfig?.defaultNiche.orEmpty(),
+                                                    selectedTargets.toList()
+                                                )
+                                            },
+                                            moveToNextOnTab = true
+                                        )
+                                        .testTag("webhook_url_input")
+                                )
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically

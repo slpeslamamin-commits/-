@@ -1,6 +1,7 @@
 package com.example.ai
 
 import com.example.data.CompetitorInsight
+import com.example.data.DiscoveredCompetitor
 import com.example.data.GeneratedCompetitorAnalysis
 import com.example.data.GeneratedMediaIdea
 import com.example.data.GeneratedScheduleItem
@@ -34,6 +35,28 @@ class GrowthAiService {
                 "contentGaps" to Schema.string("Top 3 missed opportunities to outperform them"),
                 "viralHooks" to Schema.string("3 attention-grabbing opening hooks inspired by this niche"),
                 "recommendedStrategy" to Schema.string("Actionable growth plan across social platforms")
+            )
+        )
+    }
+
+    private val autoDiscoverCompetitorsSchema by lazy {
+        Schema.obj(
+            properties = mapOf(
+                "competitors" to Schema.array(
+                    items = Schema.obj(
+                        properties = mapOf(
+                            "name" to Schema.string("Realistic competitor channel concept or well-known niche archetype name"),
+                            "platformKey" to Schema.string("One of: youtube, facebook, threads, x, instagram, tiktok"),
+                            "archetypeTag" to Schema.string("Short style descriptor (no fabricated real account handle URL)"),
+                            "scaleTier" to Schema.string("Audience tier label ONLY (e.g. صاعد / متوسط / متقدم or Emerging / Mid-tier / Leading) — strictly NO fabricated exact subscriber or view counts"),
+                            "bestPostingWindow" to Schema.string("Best posting window in HH:mm format and weekly cadence"),
+                            "viewsBoost" to Schema.string("Viral title formulas + first 3-second hook patterns to boost views"),
+                            "engagementBoost" to Schema.string("Specific interactive question and CTA templates to boost comments and engagement"),
+                            "contentGaps" to Schema.string("Missed topics and angles competitors ignore that the user can own"),
+                            "globalReachPlan" to Schema.string("Cross-language, subtitles, Shorts/Reels adaptation ideas and best posting window")
+                        )
+                    )
+                )
             )
         )
     }
@@ -109,11 +132,18 @@ class GrowthAiService {
             is RequestTimeoutException -> true
             is QuotaExceededException -> true
             is ServerException -> {
-                val msg = error.message.orEmpty()
-                msg.contains("429") || msg.contains("503") || msg.contains("504") ||
-                    msg.contains("UNAVAILABLE", ignoreCase = true) ||
-                    msg.contains("DEADLINE", ignoreCase = true) ||
-                    msg.contains("overload", ignoreCase = true)
+                val msg = error.message.orEmpty().lowercase()
+                if ("app check" in msg || Regex("\\b(?:400|401|403)\\b").containsMatchIn(msg)) {
+                    return false
+                }
+                Regex("\\b(?:429|503|504)\\b").containsMatchIn(msg) ||
+                    msg.contains("unavailable") ||
+                    msg.contains("deadline") ||
+                    msg.contains("overload") ||
+                    msg.contains("quota") ||
+                    msg.contains("rate limit") ||
+                    msg.contains("resource exhausted") ||
+                    msg.contains("resource_exhausted")
             }
             else -> false
         }
@@ -210,6 +240,78 @@ class GrowthAiService {
             viralHooks = json.optString("viralHooks", "").take(1200),
             recommendedStrategy = json.optString("recommendedStrategy", "").take(1500)
         )
+    }
+
+    suspend fun autoDiscoverCompetitors(
+        niche: String,
+        platform: String,
+        targetMarket: String,
+        userLinksSummary: String,
+        languageCode: String
+    ): List<DiscoveredCompetitor> {
+        val isArabic = languageCode.lowercase() == "ar"
+        val cleanNiche = niche.trim().ifBlank { if (isArabic) "صناعة المحتوى الرقمي" else "Digital Content Creation" }
+        val cleanPlatform = sanitizePlatformKey(platform)
+        val cleanMarket = targetMarket.trim().ifBlank { "Global" }
+
+        val prompt = buildString {
+            appendLine("You are a senior global social media growth and competitive intelligence strategist.")
+            appendLine(languageInstruction(languageCode))
+            appendLine("Discover and analyze 4 relevant competitor channel ideas / strategic benchmarks in this exact niche and target market.")
+            appendLine("Primary Platform: $cleanPlatform")
+            appendLine("Target Market / Region: $cleanMarket")
+            appendLine("Niche / Field: $cleanNiche")
+            if (userLinksSummary.isNotBlank()) {
+                appendLine("Creator's Connected Profile & Links Context:")
+                appendLine(userLinksSummary.take(1200))
+            }
+            appendLine()
+            appendLine("CRITICAL HONESTY RULE:")
+            appendLine("- Strictly DO NOT fabricate exact live subscriber, follower, or view counts.")
+            appendLine("- Express scaleTier ONLY as a general benchmark tier label (e.g., صاعد / متوسط / رائد or Emerging / Mid-tier / Leading).")
+            appendLine("- Frame these as AI strategy benchmarks, not scraped live profiles.")
+            appendLine()
+            appendLine("For EACH discovered competitor provide actionable output focused on these 4 KPIs:")
+            appendLine("1. viewsBoost: Concrete viral title formulas + first 3-second hook patterns.")
+            appendLine("2. engagementBoost: Specific interactive question and CTA templates to drive comments.")
+            appendLine("3. contentGaps: Specific missed topics/formats competitors overlook that this creator can own.")
+            appendLine("4. globalReachPlan: Cross-language/subtitle tips, Shorts/Reels adaptation ideas, and best posting window.")
+        }
+
+        val json = generateJson(prompt, autoDiscoverCompetitorsSchema, maxTokens = 8192)
+        val array = json.optJSONArray("competitors") ?: return emptyList()
+        val estimatePrefix = if (isArabic) "تقدير AI • " else "AI Est. • "
+        val defaultArchetype = if (isArabic) "نموذج استراتيجي" else "AI Archetype"
+        val results = mutableListOf<DiscoveredCompetitor>()
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            val itemName = obj.optString("name", "").trim().take(80)
+            if (itemName.isBlank()) continue
+            val scaleTier = obj.optString("scaleTier", if (isArabic) "مرجع استراتيجي" else "Strategy Benchmark").trim()
+            val archetype = obj.optString("archetypeTag", "").trim().take(58)
+            val handleTag = if (archetype.isNotBlank()) "$defaultArchetype • $archetype" else defaultArchetype
+            val resolvedPlatform = sanitizePlatformKey(obj.optString("platformKey", cleanPlatform).ifBlank { cleanPlatform })
+            results.add(
+                DiscoveredCompetitor(
+                    name = itemName,
+                    platformKey = resolvedPlatform,
+                    region = cleanMarket.take(60),
+                    niche = cleanNiche.take(80),
+                    handle = handleTag.take(80),
+                    analysis = GeneratedCompetitorAnalysis(
+                        followersEstimate = (estimatePrefix + scaleTier).take(60),
+                        postingFrequency = obj.optString("bestPostingWindow", "").trim().take(160),
+                        // Map 4 KPIs cleanly into existing Firestore fields (zero schema changes):
+                        // viralHooks -> Boost Views | strengths -> Boost Engagement | contentGaps -> Gaps | recommendedStrategy -> Global Reach
+                        viralHooks = obj.optString("viewsBoost", "").trim().take(1200),
+                        strengths = obj.optString("engagementBoost", "").trim().take(1200),
+                        contentGaps = obj.optString("contentGaps", "").trim().take(1200),
+                        recommendedStrategy = obj.optString("globalReachPlan", "").trim().take(1500)
+                    )
+                )
+            )
+        }
+        return results.take(5)
     }
 
     suspend fun generateMediaSuggestions(

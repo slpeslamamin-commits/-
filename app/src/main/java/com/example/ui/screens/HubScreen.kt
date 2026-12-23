@@ -41,12 +41,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -57,6 +59,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Size
 import com.example.R
 import com.example.data.AnalyticsSummary
 import com.example.data.PlatformCatalog
@@ -89,6 +93,7 @@ fun HubScreen(
     onNavigateToPlatforms: () -> Unit
 ) {
     val strings = LocalAppStrings.current
+    val context = LocalContext.current
     val profile = (profileState as? UiState.Success)?.data
     val allLinks = (linksState as? UiState.Success)?.data.orEmpty()
     val activeLinks = allLinks.filter { it.active }.sortedWith(
@@ -119,7 +124,13 @@ fun HubScreen(
                         modifier = Modifier.weight(1f)
                     ) {
                         AsyncImage(
-                            model = R.drawable.img_app_icon,
+                            model = remember(context) {
+                                ImageRequest.Builder(context)
+                                    .data(R.drawable.img_app_icon)
+                                    .size(Size(160, 160))
+                                    .crossfade(false)
+                                    .build()
+                            },
                             contentDescription = stringResource(R.string.cd_app_logo),
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
@@ -215,7 +226,13 @@ fun HubScreen(
                                     .height(106.dp)
                             ) {
                                 AsyncImage(
-                                    model = R.drawable.img_hub_banner,
+                                    model = remember(context) {
+                                        ImageRequest.Builder(context)
+                                            .data(R.drawable.img_hub_banner)
+                                            .size(Size(960, 540))
+                                            .crossfade(false)
+                                            .build()
+                                    },
                                     contentDescription = stringResource(R.string.cd_profile_banner),
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize()

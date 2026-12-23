@@ -89,9 +89,20 @@ data class SubscriptionRequest(
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
+@Keep
+@IgnoreExtraProperties
+data class FreeEmailEntry(
+    @DocumentId val id: String = "",
+    val email: String = "",
+    val addedByEmail: String = "",
+    val note: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
 sealed interface AccessState {
     data object Loading : AccessState
     data object OwnerFree : AccessState
+    data object LifetimeFree : AccessState
     data class ActivePaid(
         val plan: SubscriptionPlan,
         val expiresAtMillis: Long,
@@ -114,10 +125,14 @@ fun evaluateAccessState(
     email: String,
     profile: UserProfile?,
     subscription: SubscriptionStatus?,
-    nowMillis: Long = System.currentTimeMillis()
+    nowMillis: Long = System.currentTimeMillis(),
+    isWhitelistedFree: Boolean = false
 ): AccessState {
     if (isAppOwnerEmail(email)) {
         return AccessState.OwnerFree
+    }
+    if (isWhitelistedFree) {
+        return AccessState.LifetimeFree
     }
     if (profile == null) {
         return AccessState.Loading

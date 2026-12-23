@@ -15,7 +15,244 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
+import java.net.InetAddress
+import java.net.URI
 import java.net.URL
+import java.util.Locale
+import javax.net.ssl.HttpsURLConnection
+
+/**
+ * Defense-in-depth client-side validator for outbound Webhook URLs.
+ *
+ * IMPORTANT LIMITATION: Client-side validation on Android cannot fully guarantee immunity
+ * against SSRF or DNS rebinding (TOCTOU between pre-flight DNS resolution and the socket
+ * connect performed by HttpsURLConnection). Full SSRF isolation requires a server-side proxy
+ * with socket-level IP pinning (planned for a future phase).
+ */
+internal object WebhookSecurityValidator {
+    private const val MAX_WEBHOOK_URL_LENGTH = 500
+    private val VALID_DOMAIN_REGEX = Regex("^([a-z0-9-]+\\.)+[a-z]{2,}$")
+    private val BLOCKED_HOSTNAMES = setOf(
+        "localhost",
+        "localhost.localdomain",
+        "ip6-localhost",
+        "ip6-loopback"
+    )
+    private val BLOCKED_SUFFIXES = listOf(
+        ".localhost",
+        ".local",
+        ".internal",
+        ".home.arpa"
+    )
+
+    data class ValidatedWebhook(
+        val uri: URI,
+        val normalizedUrl: String,
+        val host: String
+    )
+
+    fun validateUrlSyntax(rawUrl: String): ValidatedWebhook {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty()) {
+            throw SecurityException("Webhook URL must not be empty.")
+        }
+        if (trimmed.length > MAX_WEBHOOK_URL_LENGTH) {
+            throw SecurityException("Webhook URL exceeds maximum length of $MAX_WEBHOOK_URL_LENGTH characters.")
+        }
+        if (trimmed.any { it.isWhitespace() || it.code < 0x20 || it.code == 0x7F || it == '\\' }) {
+            throw SecurityException("Webhook URL contains disallowed characters.")
+        }
+
+        val uri = try {
+            URI(trimmed)
+        } catch (e: Exception) {
+            throw SecurityException("Webhook URL is malformed.", e)
+        }
+
+        val scheme = uri.scheme?.lowercase(Locale.ROOT)
+        if (scheme != "https") {
+            throw SecurityException("Webhook URL must use https:// only.")
+        }
+        if (!uri.rawUserInfo.isNullOrEmpty()) {
+            throw SecurityException("Webhook URL must not contain embedded credentials.")
+        }
+        val rawHost = uri.host
+        if (rawHost.isNullOrBlank()) {
+            throw SecurityException("Webhook URL must include a valid domain host.")
+        }
+        if (uri.port != -1 && uri.port !in 1..65535) {
+            throw SecurityException("Webhook URL port is invalid.")
+        }
+
+        val host = rawHost.lowercase(Locale.ROOT)
+        val hostWithoutTrailingDot = host.trimEnd('.')
+        if (host.startsWith("[") || host.contains(":")) {
+            throw SecurityException("Direct IPv6 webhook hosts are not allowed.")
+        }
+        if (host != hostWithoutTrailingDot) {
+            throw SecurityException("Webhook hostname must not end with a trailing dot.")
+        }
+        if (host in BLOCKED_HOSTNAMES || BLOCKED_SUFFIXES.any { host.endsWith(it) }) {
+            throw SecurityException("Local or internal webhook hostnames are not allowed.")
+        }
+        if (!VALID_DOMAIN_REGEX.matches(host)) {
+            throw SecurityException("Webhook host must be a valid public domain name.")
+        }
+        val labels = host.split('.')
+        if (labels.any { it.isEmpty() || it.startsWith('-') || it.endsWith('-') || it.length > 63 }) {
+            throw SecurityException("Webhook hostname format is invalid.")
+        }
+
+        return ValidatedWebhook(
+            uri = uri,
+            normalizedUrl = trimmed,
+            host = host
+        )
+    }
+
+    fun validateResolvedHost(
+        host: String,
+        dnsResolver: (String) -> Array<InetAddress> = { InetAddress.getAllByName(it) }
+    ): List<InetAddress> {
+        val addresses = try {
+            dnsResolver(host)
+        } catch (e: Exception) {
+            throw SecurityException("Could not resolve webhook host.", e)
+        }
+        if (addresses.isEmpty()) {
+            throw SecurityException("Webhook host resolved to no IP addresses.")
+        }
+        for (addr in addresses) {
+            if (isDisallowedAddress(addr)) {
+                throw SecurityException("Webhook host resolved to a disallowed IP address.")
+            }
+        }
+        return addresses.toList()
+    }
+
+    fun isDisallowedAddress(address: InetAddress): Boolean {
+        if (address.isAnyLocalAddress ||
+            address.isLoopbackAddress ||
+            address.isLinkLocalAddress ||
+            address.isSiteLocalAddress ||
+            address.isMulticastAddress
+        ) {
+            return true
+        }
+        val bytes = address.address
+        return when (bytes.size) {
+            4 -> isDisallowedIpv4(bytes)
+            16 -> isDisallowedIpv6(bytes)
+            else -> true
+        }
+    }
+
+    private fun isDisallowedIpv4(bytes: ByteArray): Boolean {
+        val b0 = bytes[0].toInt() and 0xFF
+        val b1 = bytes[1].toInt() and 0xFF
+        val b2 = bytes[2].toInt() and 0xFF
+        return when {
+            b0 == 0 -> true                                   // 0.0.0.0/8 (current network)
+            b0 == 10 -> true                                  // 10.0.0.0/8 (RFC 1918)
+            b0 == 100 && b1 in 64..127 -> true                // 100.64.0.0/10 (RFC 6598 CGNAT)
+            b0 == 127 -> true                                 // 127.0.0.0/8 (loopback)
+            b0 == 169 && b1 == 254 -> true                    // 169.254.0.0/16 (link-local / metadata)
+            b0 == 172 && b1 in 16..31 -> true                 // 172.16.0.0/12 (RFC 1918)
+            b0 == 192 && b1 == 0 && (b2 == 0 || b2 == 2) -> true // 192.0.0.0/24, 192.0.2.0/24
+            b0 == 192 && b1 == 168 -> true                    // 192.168.0.0/16 (RFC 1918)
+            b0 == 198 && (b1 == 18 || b1 == 19) -> true       // 198.18.0.0/15 (benchmarking)
+            b0 == 198 && b1 == 51 && b2 == 100 -> true        // 198.51.100.0/24 (TEST-NET-2)
+            b0 == 203 && b1 == 0 && b2 == 113 -> true         // 203.0.113.0/24 (TEST-NET-3)
+            b0 >= 224 -> true                                 // 224.0.0.0/4 multicast + 240.0.0.0/4 reserved
+            else -> false
+        }
+    }
+
+    private fun isDisallowedIpv6(bytes: ByteArray): Boolean {
+        val b0 = bytes[0].toInt() and 0xFF
+        val b1 = bytes[1].toInt() and 0xFF
+        val b2 = bytes[2].toInt() and 0xFF
+        val b3 = bytes[3].toInt() and 0xFF
+
+        val isAllZeroPrefix12 = (0 until 12).all { bytes[it].toInt() == 0 }
+        val isAllZeroPrefix10 = (0 until 10).all { bytes[it].toInt() == 0 }
+        val isIpv4Mapped = isAllZeroPrefix10 &&
+            (bytes[10].toInt() and 0xFF) == 0xFF &&
+            (bytes[11].toInt() and 0xFF) == 0xFF
+        val isNat64WellKnown = b0 == 0x00 && b1 == 0x64 && b2 == 0xFF && b3 == 0x9B &&
+            (4 until 12).all { bytes[it].toInt() == 0 }
+        val isNat64LocalUse = b0 == 0x00 && b1 == 0x64 && b2 == 0xFF && b3 == 0x9B &&
+            (bytes[4].toInt() and 0xFF) == 0x00 && (bytes[5].toInt() and 0xFF) == 0x01
+        val isDiscardPrefix = b0 == 0x01 && b1 == 0x00 &&
+            (2 until 8).all { bytes[it].toInt() == 0 }
+
+        if (isAllZeroPrefix12) {
+            val tail = bytes.copyOfRange(12, 16)
+            val isUnspecified = tail.all { it.toInt() == 0 }
+            val isLoopback = tail[0].toInt() == 0 && tail[1].toInt() == 0 &&
+                tail[2].toInt() == 0 && (tail[3].toInt() and 0xFF) == 1
+            return isUnspecified || isLoopback || isDisallowedIpv4(tail)
+        }
+        if (isIpv4Mapped || isNat64WellKnown) {
+            return isDisallowedIpv4(bytes.copyOfRange(12, 16))
+        }
+        if (isNat64LocalUse) return true                              // 64:ff9b:1::/48 (RFC 8215 local-use NAT64)
+        if (isDiscardPrefix) return true                              // 100::/64
+        if (b0 == 0x20 && b1 == 0x01 && b2 == 0x0D && b3 == 0xB8) return true // 2001:db8::/32
+        if ((b0 and 0xFE) == 0xFC) return true                        // fc00::/7 (ULA)
+        if (b0 == 0xFE && (b1 and 0xC0) == 0x80) return true          // fe80::/10 (link-local)
+        if (b0 == 0xFE && (b1 and 0xC0) == 0xC0) return true          // fec0::/10 (site-local)
+        if (b0 == 0xFF) return true                                   // ff00::/8 (multicast)
+        return false
+    }
+
+    fun dispatchWebhookPost(
+        rawUrl: String,
+        jsonBody: String,
+        dnsResolver: (String) -> Array<InetAddress> = { InetAddress.getAllByName(it) },
+        connectionFactory: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }
+    ): Result<Int> {
+        var conn: HttpURLConnection? = null
+        return try {
+            val validated = validateUrlSyntax(rawUrl)
+            validateResolvedHost(validated.host, dnsResolver)
+
+            val opened = connectionFactory(validated.uri.toURL())
+            if (opened !is HttpsURLConnection) {
+                opened.disconnect()
+                return Result.failure(SecurityException("Only HTTPS webhook connections are allowed."))
+            }
+            conn = opened.apply {
+                requestMethod = "POST"
+                instanceFollowRedirects = false
+                useCaches = false
+                connectTimeout = 10_000
+                readTimeout = 15_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                setRequestProperty("Accept", "application/json, text/plain, */*")
+            }
+            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                writer.write(jsonBody)
+                writer.flush()
+            }
+            val code = conn.responseCode
+            when {
+                code in 200..299 -> Result.success(code)
+                code in 300..399 -> Result.failure(
+                    SecurityException("Webhook redirects are not allowed (HTTP $code)")
+                )
+                else -> Result.failure(IllegalStateException("Webhook returned HTTP $code"))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        } finally {
+            conn?.disconnect()
+        }
+    }
+}
 
 class GrowthRepository(
     private val db: FirebaseFirestore
@@ -99,6 +336,34 @@ class GrowthRepository(
             "updatedAt" to FieldValue.serverTimestamp()
         )
         competitorsCol(userId).add(data).await()
+    }
+
+    suspend fun saveCompetitors(
+        userId: String,
+        items: List<DiscoveredCompetitor>
+    ): Result<Unit> = runCatchingFirestore(OperationType.WRITE, "users/$userId/competitors") {
+        val batch = db.batch()
+        items.take(5).forEach { item ->
+            val ref = competitorsCol(userId).document()
+            val data = hashMapOf(
+                "userId" to userId,
+                "name" to item.name.trim().take(80),
+                "platformKey" to sanitizePlatformKey(item.platformKey),
+                "region" to item.region.trim().take(60).ifBlank { "Global" },
+                "niche" to item.niche.trim().take(80).ifBlank { "General" },
+                "handle" to item.handle.trim().take(80),
+                "followersEstimate" to item.analysis.followersEstimate.take(60),
+                "postingFrequency" to item.analysis.postingFrequency.take(160),
+                "strengths" to item.analysis.strengths.take(1200),
+                "contentGaps" to item.analysis.contentGaps.take(1200),
+                "viralHooks" to item.analysis.viralHooks.take(1200),
+                "recommendedStrategy" to item.analysis.recommendedStrategy.take(1500),
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            batch.set(ref, data)
+        }
+        batch.commit().await()
     }
 
     suspend fun deleteCompetitor(userId: String, competitorId: String): Result<Unit> =
@@ -278,12 +543,9 @@ class GrowthRepository(
         defaultNiche: String,
         targetPlatforms: List<String>
     ): Result<Unit> = runCatchingFirestore(OperationType.WRITE, "users/$userId/automationSettings/config") {
-        val cleanUrl = webhookUrl.trim().take(500)
-        if (cleanUrl.isNotEmpty() &&
-            !cleanUrl.startsWith("https://", ignoreCase = true) &&
-            !cleanUrl.startsWith("http://", ignoreCase = true)
-        ) {
-            throw IllegalArgumentException("Webhook URL must start with https:// or http://")
+        val cleanUrl = webhookUrl.trim()
+        if (cleanUrl.isNotEmpty()) {
+            WebhookSecurityValidator.validateUrlSyntax(cleanUrl)
         }
         val docRef = configDoc(userId)
         val existing = docRef.get().await()
@@ -319,49 +581,21 @@ class GrowthRepository(
         scheduledDateKey: String,
         scheduledTimeLabel: String
     ): Result<Int> = withContext(Dispatchers.IO) {
-        try {
-            val trimmed = webhookUrl.trim()
-            if (!trimmed.startsWith("https://", ignoreCase = true) &&
-                !trimmed.startsWith("http://", ignoreCase = true)
-            ) {
-                return@withContext Result.failure(
-                    IllegalArgumentException("Webhook URL must start with https:// or http://")
-                )
-            }
-            val payload = JSONObject().apply {
-                put("title", title)
-                put("caption", caption)
-                put("mediaType", mediaType)
-                put("sourcePlatform", sourcePlatform)
-                put("targetPlatforms", JSONArray(targetPlatforms))
-                put("adaptedCaptions", JSONObject(adaptedCaptions))
-                put("scheduledDateKey", scheduledDateKey)
-                put("scheduledTimeLabel", scheduledTimeLabel)
-                put("sentAtMillis", System.currentTimeMillis())
-            }
-            val conn = (URL(trimmed).openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 10_000
-                readTimeout = 15_000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-            }
-            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
-                writer.write(payload.toString())
-                writer.flush()
-            }
-            val code = conn.responseCode
-            conn.disconnect()
-            if (code in 200..299) {
-                Result.success(code)
-            } else {
-                Result.failure(IllegalStateException("Webhook returned HTTP $code"))
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Result.failure(e)
+        val payload = JSONObject().apply {
+            put("title", title)
+            put("caption", caption)
+            put("mediaType", mediaType)
+            put("sourcePlatform", sourcePlatform)
+            put("targetPlatforms", JSONArray(targetPlatforms))
+            put("adaptedCaptions", JSONObject(adaptedCaptions))
+            put("scheduledDateKey", scheduledDateKey)
+            put("scheduledTimeLabel", scheduledTimeLabel)
+            put("sentAtMillis", System.currentTimeMillis())
         }
+        WebhookSecurityValidator.dispatchWebhookPost(
+            rawUrl = webhookUrl,
+            jsonBody = payload.toString()
+        )
     }
 
     private suspend inline fun runCatchingFirestore(

@@ -33,6 +33,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -61,6 +62,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -299,6 +301,7 @@ fun AddEditLinkSheet(
                 },
                 label = { Text(strings.sheetDisplayName) },
                 placeholder = { Text(strings.sheetDisplayNameHint) },
+                textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Text,
@@ -329,6 +332,7 @@ fun AddEditLinkSheet(
                     },
                     label = { Text(strings.sheetHandle) },
                     placeholder = { Text("@${selectedPreset?.placeholderHandle ?: "username"}") },
+                    textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Text,
@@ -361,6 +365,7 @@ fun AddEditLinkSheet(
                     label = { Text(strings.sheetUrl) },
                     placeholder = { Text("${selectedPreset?.urlPrefix ?: "https://"}${selectedPreset?.placeholderHandle ?: "example.com"}") },
                     leadingIcon = { Icon(imageVector = Icons.Rounded.Link, contentDescription = null) },
+                    textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Uri,
@@ -401,6 +406,7 @@ fun AddEditLinkSheet(
                 onValueChange = { subtitle = it.take(120) },
                 label = { Text(strings.sheetSubtitleField) },
                 placeholder = { Text(strings.sheetSubtitleHint) },
+                textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Text,

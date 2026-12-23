@@ -53,6 +53,7 @@ fun StudioScreen(
     automationConfig: AutomationConfig?,
     adaptedCaptions: Map<String, String>,
     isAnalyzingCompetitor: Boolean,
+    isDiscoveringCompetitors: Boolean,
     isGeneratingIdeas: Boolean,
     isGeneratingSchedule: Boolean,
     isAdaptingPost: Boolean,
@@ -60,6 +61,8 @@ fun StudioScreen(
     aiError: String?,
     onDismissError: () -> Unit,
     onAnalyzeCompetitor: (name: String, platformKey: String, region: String, niche: String, handle: String) -> Unit,
+    onAutoDiscoverCompetitors: (niche: String, platformKey: String, region: String) -> Unit,
+    onSendCompetitorToIdeas: (CompetitorInsight) -> Unit,
     onDeleteCompetitor: (String) -> Unit,
     onGenerateIdeas: (niche: String, region: String) -> Unit,
     onScheduleSuggestion: (ContentSuggestion) -> Unit,
@@ -101,8 +104,8 @@ fun StudioScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
                 text = studio.title,
@@ -184,8 +187,11 @@ fun StudioScreen(
                     defaultNiche = defaultNiche,
                     defaultRegion = defaultRegion,
                     isAnalyzing = isAnalyzingCompetitor,
+                    isDiscovering = isDiscoveringCompetitors,
                     studio = studio,
                     onAnalyze = onAnalyzeCompetitor,
+                    onAutoDiscover = onAutoDiscoverCompetitors,
+                    onSendToIdeas = onSendCompetitorToIdeas,
                     onDelete = onDeleteCompetitor
                 )
 
