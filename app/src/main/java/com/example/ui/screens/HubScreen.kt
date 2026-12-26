@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Button
@@ -37,11 +38,15 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,6 +78,7 @@ import com.example.i18n.LocalAppStrings
 import com.example.ui.components.IntellectualPropertyFooterLine
 import com.example.ui.components.LanguageSelectorPill
 import com.example.ui.components.PlatformBadge
+import com.example.ui.components.QrShareDialog
 import com.example.ui.theme.JakartaFontFamily
 
 @Composable
@@ -100,6 +106,14 @@ fun HubScreen(
         compareByDescending<SocialLink> { it.featured }.thenBy { it.sortOrder }
     )
     val isDark = themeMode == "dark"
+    var showQrDialog by remember { mutableStateOf(false) }
+    val qrProfile = profile ?: UserProfile(
+        displayName = strings.appName,
+        hubHandle = "my_hub",
+        bio = strings.defaultBio
+    )
+    val qrHandle = qrProfile.hubHandle.trim().removePrefix("@").ifBlank { "my_hub" }
+    val qrShareUrl = "https://rabti.me/@$qrHandle"
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -400,6 +414,35 @@ fun HubScreen(
                                     }
                                 }
 
+                                Spacer(modifier = Modifier.height(10.dp))
+
+                                OutlinedButton(
+                                    onClick = { showQrDialog = true },
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f),
+                                        contentColor = MaterialTheme.colorScheme.primary
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("share_qr_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.QrCode2,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = stringResource(R.string.qr_share_button),
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
                                 Spacer(modifier = Modifier.height(4.dp))
                             }
                         }
@@ -629,6 +672,15 @@ fun HubScreen(
                 IntellectualPropertyFooterLine()
                 Spacer(modifier = Modifier.height(12.dp))
             }
+        }
+
+        if (showQrDialog) {
+            QrShareDialog(
+                shareUrl = qrShareUrl,
+                displayName = qrProfile.displayName,
+                hubHandle = qrHandle,
+                onDismiss = { showQrDialog = false }
+            )
         }
     }
 }

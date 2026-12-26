@@ -52,4 +52,16 @@
     <string name="cd_edit_link">تعديل المنصة</string>
     <string name="cd_delete_link">حذف المنصة</string>
     <string name="cd_pin_link">تثبيت في الأعلى</string>
+
+    <string name="qr_share_button">مشاركة عبر QR</string>
+    <string name="qr_dialog_title">مشاركة عبر QR</string>
+    <string name="qr_dialog_subtitle">امسح الرمز للوصول المباشر إلى صفحة روابطك</string>
+    <string name="qr_copy_link">نسخ الرابط</string>
+    <string name="qr_link_copied">تم نسخ الرابط</string>
+    <string name="qr_share_link">مشاركة</string>
+    <string name="qr_share_chooser_title">مشاركة رابط صفحتك</string>
+    <string name="qr_no_share_app">لا يوجد تطبيق متاح للمشاركة</string>
+    <string name="qr_empty_url">تعذّر توليد الرمز لعدم توفر رابط صالح</string>
+    <string name="cd_qr_code">رمز QR لصفحة الروابط</string>
+    <string name="cd_close_qr_dialog">إغلاق نافذة رمز QR</string>
 </resources>
